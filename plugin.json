@@ -1,12 +1,12 @@
 {
   "name": "thesis",
   "displayName": "Thesis",
-  "version": "1.2.0",
-  "description": "Soạn thảo, kiểm chứng và xuất PDF chuẩn học thuật TDTU cho tiểu luận lý luận, báo cáo thực hành/lab, đồ án phần mềm, báo cáo thực tập, NCKH, bài giải toán/STEM, bài thi mạng và phiếu trả lời tự luận; tích hợp OMML, trích dẫn APA 7/IEEE, xóa vết AI và kiểm định .docx/.pdf tự động.",
+  "version": "1.3.0",
+  "description": "Soạn thảo, kiểm chứng và xuất PDF chuẩn học thuật cho tiểu luận lý luận, báo cáo thực hành/lab, đồ án phần mềm, báo cáo thực tập, NCKH, bài giải toán/STEM, bài thi mạng và phiếu trả lời tự luận; tích hợp OMML, trích dẫn APA 7/IEEE, xóa vết AI và kiểm định .docx/.pdf tự động.",
   "logo": "assets/logo.svg",
   "author": "tanbaycu",
   "suggestedPrompts": [
-    "Viết tiểu luận / báo cáo đồ án hoặc báo cáo cuối kỳ chuẩn mẫu Khoa TDTU và xuất PDF sạch vết AI",
+    "Viết tiểu luận / báo cáo đồ án hoặc báo cáo cuối kỳ chuẩn mẫu khoa/trường và xuất PDF sạch vết AI",
     "Làm báo cáo thực hành lab, bài thi mạng hoặc phiếu trả lời tự luận gọn như SV000001.docx",
     "Kiểm tra, sửa lỗi định dạng/trích dẫn APA 7-IEEE, xóa vết AI và xuất lại PDF cho báo cáo này"
   ]

@@ -53,15 +53,15 @@ def _add_cover_line(doc, text, size_pt=14, bold=False, space_before=0, space_aft
 
 
 def build_sample_essay(out_path: str) -> str:
-    """Dựng tệp tiểu luận mẫu sạch dấu vết AI, sạch metadata và chuẩn hình thức TDTU."""
+    """Dựng tệp tiểu luận mẫu sạch dấu vết AI, sạch metadata và chuẩn hình thức học thuật."""
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     doc = docx.Document()
     configure_normal_style(doc, font_name="Times New Roman", size_pt=13, line_spacing=1.3)
     set_page_margins(doc, top_cm=3.0, bottom_cm=3.0, left_cm=3.5, right_cm=2.0)
 
     # 1. Trang bìa đơn giản chuẩn học thuật
-    _add_cover_line(doc, "TRƯỜNG ĐẠI HỌC TÔN ĐỨC THẮNG", size_pt=14, bold=True, space_after=4)
-    _add_cover_line(doc, "KHOA CÔNG NGHỆ THÔNG TIN", size_pt=14, bold=True, space_after=48)
+    _add_cover_line(doc, "TRƯỜNG ĐẠI HỌC ABC", size_pt=14, bold=True, space_after=4)
+    _add_cover_line(doc, "KHOA XYZ", size_pt=14, bold=True, space_after=48)
     _add_cover_line(doc, "TIỂU LUẬN KẾT THÚC HỌC PHẦN", size_pt=16, bold=True, space_after=10)
     _add_cover_line(doc, "MÔN: TRIẾT HỌC MÁC - LÊNIN", size_pt=14, bold=True, space_after=24)
     _add_cover_line(
@@ -74,7 +74,7 @@ def build_sample_essay(out_path: str) -> str:
     _add_cover_line(doc, "Giảng viên hướng dẫn: ThS. Nguyễn Văn C", size_pt=13, bold=False, space_after=8)
     _add_cover_line(doc, "Sinh viên thực hiện: Nguyễn Văn A", size_pt=13, bold=False, space_after=6)
     _add_cover_line(doc, "MSSV: SV000001", size_pt=13, bold=False, space_after=96)
-    _add_cover_line(doc, "THÀNH PHỐ HỒ CHÍ MINH, NĂM 2026", size_pt=13, bold=True, space_after=0)
+    _add_cover_line(doc, "NĂM 2026", size_pt=13, bold=True, space_after=0)
 
     # 2. Trang Mục lục động (dùng đoạn tiêu đề thường để MỤC LỤC không tự liệt kê chính nó trong TOC)
     toc_p = add_plain_paragraph(

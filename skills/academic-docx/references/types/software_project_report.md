@@ -5,12 +5,12 @@
 - Khác với tiểu luận lý thuyết, đồ án phần mềm đòi hỏi **tính nhất quán kỹ thuật xuyên suốt**: danh sách yêu cầu ở Chương 3 phải khớp sơ đồ Use Case, khớp bảng CSDL (ERD), khớp màn hình cài đặt và khớp bảng Test Case ở Chương 4.
 
 ## 2. Profile định dạng khuyến nghị
-- **Profile A** ([../profile_tdtu_report.md](../profile_tdtu_report.md)) theo chuẩn mẫu Khoa CNTT TDTU:
-  - Clone template Khoa CNTT nếu có (`Template_VN.dotx` / `Template_EN.docx`, đo thực tế: A4, lề `T=3.5, B=3.0, L=3.5, R=2.0 cm`, `Times New Roman 13 pt`, giãn dòng `1.3–1.5`).
+- **Profile A** ([../profile_formal_report.md](../profile_formal_report.md)) theo mẫu báo cáo chính thức của khoa/trường:
+  - Clone template của khoa/trường nếu có (ví dụ `Template_VN.dotx` / `Template_EN.docx`; thông số thường gặp: A4, lề `T=3.5, B=3.0, L=3.5, R=2.0 cm`, `Times New Roman 13 pt`, giãn dòng `1.3–1.5`, ưu tiên template của đơn vị nếu có).
   - Bắt buộc có đủ: Trang bìa ngoài & bìa lót, Lời cảm ơn, Lời cam đoan, Tóm tắt, Mục lục, Danh mục hình vẽ, Danh mục bảng biểu, Danh mục chữ viết tắt (tạo tự động bằng `STYLEREF`/`SEQ` và `TOC`/`TOF`).
   - Đối chiếu thông báo giảng viên để xác nhận có cần thêm trang *Nhận xét của Giảng viên hướng dẫn* / *Nhận xét của Giảng viên phản biện* và bảng *Phân công công việc thành viên nhóm* hay không.
 
-## 3. Cấu trúc chương mục chuẩn (Khung 5 chương Khoa CNTT TDTU)
+## 3. Cấu trúc chương mục chuẩn (Khung 5 chương phổ biến)
 1. **Phần đầu (La Mã `i, ii, iii...`)**: Bìa ngoài, Bìa lót, Lời cảm ơn, Lời cam đoan, Tóm tắt, Mục lục, Danh mục hình vẽ, Danh mục bảng biểu, Danh mục chữ viết tắt.
 2. **CHƯƠNG 1. GIỚI THIỆU ĐỀ TÀI**:
    - `1.1` Đặt vấn đề / Lý do chọn đề tài

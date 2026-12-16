@@ -3,11 +3,11 @@
 ## 1. Khi nào dùng
 - Dùng cho bài nộp thực hành theo tuần/buổi (Lab 1 đến Lab 10) của các môn kỹ thuật: Phương pháp lập trình (C/C++/Java/Python), Cấu trúc dữ liệu, Cơ sở dữ liệu, Hệ điều hành, Lập trình Web, Mạng máy tính, Điện tử cơ bản.
 - Phân làm 2 trường hợp thực tế:
-  1. **Giảng viên phát sẵn Phiếu nộp bài Lab** (như `Phieu_nop_bai_Lab5.docx`, `Phieu_nop_bai_Lab8_Struct.docx` của Bộ môn Kỹ thuật phần mềm, Khoa CNTT TDTU).
+  1. **Giảng viên phát sẵn Phiếu nộp bài Lab** (ví dụ `Phieu_nop_bai_Lab5.docx`, `Phieu_nop_bai_Lab8_Struct.docx` theo biểu mẫu thực hành của bộ môn).
   2. **Sinh viên tự tạo báo cáo thực hành từ đầu** theo đề bài PDF (`Lab*.pdf`).
 
 ## 2. Profile định dạng khuyến nghị
-- **Trường hợp có mẫu phiếu Lab của GV**: Luôn soi mẫu bằng [../../scripts/inspect_docx.py](../../scripts/inspect_docx.py) và giữ nguyên cấu trúc phiếu. Thông số thực tế đo từ mẫu TDTU (`Phieu_nop_bai_Lab5.docx`, `Phieu_nop_bai_Lab8_Struct.docx`):
+- **Trường hợp có mẫu phiếu Lab của GV**: Luôn soi mẫu bằng [../../scripts/inspect_docx.py](../../scripts/inspect_docx.py) và giữ nguyên cấu trúc phiếu. Thông số tham khảo từ biểu mẫu thực hành phổ biến (`Phieu_nop_bai_Lab*.docx`):
   - Khổ A4 (`21.00 × 29.70 cm`), lề đều `1.59 cm` bốn cạnh (bề rộng nội dung `17.82 cm`), có Header/Footer.
   - Đầu phiếu ghi rõ: Tên trường, Khoa/Bộ môn, Môn học & Mã môn, `PHIẾU NỘP BÀI`, `LAB X: <Tên bài>`, `Họ và tên sinh viên`, `MSSV`, `Lớp/Nhóm thực hành`, `Ngày nộp`.
   - Mã nguồn đặt bằng `Consolas` (`9.5–10.5 pt`), mỗi bài chia rõ `Heading 1` / `Heading 2`.

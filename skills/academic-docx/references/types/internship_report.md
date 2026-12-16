@@ -5,11 +5,11 @@
 - Đặc trưng: phản ánh quá trình làm việc thực tế gắn với nhật ký công việc theo tuần, sản phẩm/hạng mục đã tham gia cụ thể, và bài học rút ra về chuyên môn lẫn tác phong nghề nghiệp — đồng thời tuân thủ nghiêm **quy định bảo mật thông tin doanh nghiệp (NDA)**.
 
 ## 2. Profile định dạng khuyến nghị
-- **Profile A** ([../profile_tdtu_report.md](../profile_tdtu_report.md)) theo chuẩn mẫu Khoa CNTT TDTU:
+- **Profile A** ([../profile_formal_report.md](../profile_formal_report.md)) theo mẫu báo cáo chính thức của khoa/trường:
   - Khổ A4, `Times New Roman 13 pt`, lề trái `3.5 cm`, phải `2.0 cm`, trên `3.0–3.5 cm`, dưới `2.5–3.0 cm`, giãn dòng `1.3–1.5 lines` (kiểm tra biểu mẫu thực tập mới nhất của Khoa để xác nhận có kèm *Phiếu nhận xét của đơn vị thực tập có mộc đỏ* và *Nhật ký thực tập* đóng kèm hay không).
   - Đủ phần đầu La Mã (Bìa ngoài, Bìa lót, Lời cảm ơn gồm cả Khoa/GVHD và Mentor/Công ty, Lời cam đoan, Tóm tắt, Mục lục, Danh mục hình/bảng/chữ viết tắt).
 
-## 3. Cấu trúc chương mục chuẩn (Khung 4 chương Khoa CNTT TDTU)
+## 3. Cấu trúc chương mục chuẩn (Khung 4 chương phổ biến)
 1. **Phần mở đầu (La Mã)**: Bìa ngoài, Bìa lót, Phiếu nhận xét của đơn vị thực tập (chừa đúng mẫu Khoa nếu có), Lời cảm ơn, Lời cam đoan, Tóm tắt, Mục lục, Danh mục hình vẽ, Danh mục bảng biểu, Danh mục chữ viết tắt.
 2. **CHƯƠNG 1. TỔNG QUAN VỀ ĐƠN VỊ THỰC TẬP**:
    - `1.1` Thông tin chung về doanh nghiệp (tên đầy đủ, địa chỉ, website, lĩnh vực hoạt động, lịch sử hình thành ngắn gọn)

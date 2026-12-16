@@ -1,6 +1,6 @@
 # Quy chuẩn viết học thuật tự nhiên, xóa vết AI & vệ sinh pháp y DOCX/PDF
 
-Tài liệu đúc kết từ quá trình kiểm định thực tế bằng công cụ kiểm định đạo văn/AI nội bộ trên báo cáo cuối kỳ Khoa CNTT TDTU — đưa điểm nghi vấn AI của bản nộp xuống mức **rất thấp** (`Overall AI = 12.8`, `Prose-Only AI = 14.28`, `PDF Forensic = 6.0` trên bản VN và `13.0` trên bản EN — thấp hơn cả bài mẫu sinh viên năm 2025 ở mức `16.9`).
+Tài liệu đúc kết từ quá trình kiểm định thực tế bằng công cụ kiểm định đạo văn/AI nội bộ trên báo cáo học thuật cuối kỳ — đưa điểm nghi vấn AI của bản nộp xuống mức **rất thấp** (`Overall AI = 12.8`, `Prose-Only AI = 14.28`, `PDF Forensic = 6.0` trên bản VN và `13.0` trên bản EN — thấp hơn cả bài mẫu sinh viên năm 2025 ở mức `16.9`).
 
 ---
 

@@ -1,6 +1,6 @@
 # Hướng dẫn trích dẫn học thuật chuẩn APA 7 & IEEE (`citation_guide`)
 
-Tài liệu chuẩn hóa cách trích dẫn trong bài (`in-text citation`) và lập danh mục `TÀI LIỆU THAM KHẢO` cho hai chuẩn phổ biến nhất tại Trường Đại học Tôn Đức Thắng và các trường đại học Việt Nam: **APA 7th edition** và **IEEE**.
+Tài liệu chuẩn hóa cách trích dẫn trong bài (`in-text citation`) và lập danh mục `TÀI LIỆU THAM KHẢO` cho hai chuẩn phổ biến nhất trong môi trường đại học: **APA 7th edition** và **IEEE**.
 
 ---
 
@@ -12,7 +12,7 @@ Tài liệu chuẩn hóa cách trích dẫn trong bài (`in-text citation`) và 
 4. **Chọn đúng một chuẩn xuyên suốt toàn bài**:
    - **APA 7**: Phổ biến cho báo cáo môn đại cương, tiểu luận lý luận/xã hội, kinh tế, báo cáo Toán/CNTT yêu cầu kiểu Tác giả - Năm.
    - **IEEE**: Phổ biến cho báo cáo NCKH, đồ án kỹ thuật, bài báo CNTT/Mạng/AI.
-   - Nếu đề bài hoặc template Khoa không nêu rõ, ưu tiên kiểm tra thông báo giảng viên; trường hợp báo cáo Toán/tiểu luận Khoa CNTT TDTU dùng mẫu APA 7 là an toàn nhất.
+   - Nếu đề bài hoặc template của đơn vị đào tạo không nêu rõ, ưu tiên kiểm tra thông báo giảng viên; với tiểu luận và báo cáo học phần đại cương/toán, chuẩn APA 7 thường được chấp nhận rộng rãi.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: academic-docx
-description: Quy trình chuẩn soạn thảo, kiểm chứng kỹ thuật/toán, trích dẫn APA 7/IEEE, xóa vết AI, làm sạch metadata và xuất PDF cho mọi loại bài học thuật Word (`.docx`) và PDF: tiểu luận lý luận/xã hội, báo cáo thực hành/lab, báo cáo đồ án phần mềm/web/CSDL, báo cáo thực tập, báo cáo nghiên cứu/NCKH, bài giải toán/STEM, bài thi mạng máy tính, tài liệu đi kèm slide và phiếu trả lời tự luận theo mẫu Khoa CNTT TDTU hoặc phiếu tối giản (`SV000001.docx`). Dùng khi người dùng yêu cầu viết tiểu luận, làm báo cáo lab/đồ án/thực tập/NCKH, giải bài thi Word/PDF, chỉnh sửa file `.docx`, xuất PDF chuẩn, đối chiếu đề và rubric, hoặc rà soát đạo văn và dấu vết AI.
+description: Quy trình chuẩn soạn thảo, kiểm chứng kỹ thuật/toán, trích dẫn APA 7/IEEE, xóa vết AI, làm sạch metadata và xuất PDF cho mọi loại bài học thuật Word (`.docx`) và PDF: tiểu luận lý luận/xã hội, báo cáo thực hành/lab, báo cáo đồ án phần mềm/web/CSDL, báo cáo thực tập, báo cáo nghiên cứu/NCKH, bài giải toán/STEM, bài thi mạng máy tính, tài liệu đi kèm slide và phiếu trả lời tự luận theo mẫu báo cáo của khoa/trường hoặc phiếu tối giản (`SV000001.docx`). Dùng khi người dùng yêu cầu viết tiểu luận, làm báo cáo lab/đồ án/thực tập/NCKH, giải bài thi Word/PDF, chỉnh sửa file `.docx`, xuất PDF chuẩn, đối chiếu đề và rubric, hoặc rà soát đạo văn và dấu vết AI.
 ---
 
 # Thesis — Quy trình làm tiểu luận, báo cáo & bài thi Word/PDF chuyên sâu
@@ -33,7 +33,7 @@ Skill này chuẩn hóa toàn bộ quy trình 6 bước từ lúc tiếp nhận 
    - Tài liệu phát tay đi kèm slide (1–2 trang): [references/types/presentation_handout.md](references/types/presentation_handout.md)
    - Phiếu trả lời bài thi tự luận / câu hỏi ngắn: [references/types/exam_answer_sheet.md](references/types/exam_answer_sheet.md)
 2. **Chọn hồ sơ định dạng (Profile)**:
-   - **Profile A — Báo cáo / Tiểu luận chính thức chuẩn Khoa CNTT TDTU** → đọc [references/profile_tdtu_report.md](references/profile_tdtu_report.md). Dùng khi đề yêu cầu mẫu Khoa (báo cáo cuối kỳ, tiểu luận, đồ án, thực tập, NCKH).
+   - **Profile A — Báo cáo/tiểu luận chính thức theo mẫu của khoa/trường** → đọc [references/profile_formal_report.md](references/profile_formal_report.md). Dùng khi đề yêu cầu bám mẫu chính thức của đơn vị đào tạo (báo cáo cuối kỳ, tiểu luận, đồ án, thực tập, NCKH).
    - **Profile B — Phiếu trả lời tối giản** → đọc [references/profile_compact_answer.md](references/profile_compact_answer.md). Dùng khi làm bài thi thực hành/tự luận, bài lab tự dựng, bài thi mạng (`SV000001.docx`) hoặc handout 1–2 trang.
 3. **Nạp bộ quy chuẩn viết & trích dẫn**:
    - Quy cách trích dẫn **APA 7 & IEEE** và kho nguồn đã xác minh: [references/citation_guide.md](references/citation_guide.md).
@@ -49,7 +49,7 @@ Skill này chuẩn hóa toàn bộ quy trình 6 bước từ lúc tiếp nhận 
 1. **Dùng thư viện dựng DOCX chuẩn hóa**:
    - Hàm bố cục dùng chung cho mọi loại bài tại [scripts/docx_helpers.py](scripts/docx_helpers.py): `set_page_margins`, `add_heading_numbered`, `add_toc_field`, `add_bullets`, `add_code_block`, `add_figure`, `add_table_from_rows`, `add_reference_list`.
    - Công thức **Word Equation (OMML)** thật (`Cambria Math`), caption động (`STYLEREF 1` + `SEQ`), `TOF` và chuẩn hóa font tại [scripts/omml_builder.py](scripts/omml_builder.py).
-   - Tham khảo mẫu thực tế tại [scripts/examples/tdtu_report_vn/](scripts/examples/tdtu_report_vn/) (Profile A — báo cáo ĐSTT), [scripts/examples/essay_example.py](scripts/examples/essay_example.py) (Profile A — tiểu luận lý luận) hoặc [scripts/examples/compact_answer_example.py](scripts/examples/compact_answer_example.py) (Profile B — bài thi mạng).
+   - Tham khảo mẫu thực tế tại [scripts/examples/formal_report_vn/](scripts/examples/formal_report_vn/) (Profile A — báo cáo học thuật), [scripts/examples/essay_example.py](scripts/examples/essay_example.py) (Profile A — tiểu luận lý luận) hoặc [scripts/examples/compact_answer_example.py](scripts/examples/compact_answer_example.py) (Profile B — bài thi mạng).
    - Tránh toàn bộ bẫy kỹ thuật đã ghi nhận trong [references/pitfalls.md](references/pitfalls.md).
 2. **Áp dụng nghiêm ngặt [references/style_de_ai.md](references/style_de_ai.md) và [references/writing_quality.md](references/writing_quality.md)**:
    - Giọng văn sinh viên học thuật tự nhiên, mạch lạc, không dùng dấu em-dash `—` / en-dash `–` trong văn xuôi, không dùng sáo ngữ AI, không lặp nhãn `Kiến thức nền (...):` hay khung callout màu 10/10 bài.

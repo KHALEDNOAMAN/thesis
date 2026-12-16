@@ -1,10 +1,10 @@
-# VÍ DỤ THAM KHẢO (Profile A — Báo cáo cuối kỳ tiếng Việt chuẩn Khoa CNTT TDTU).
-# Tệp này chứa các hằng số đường dẫn lịch sử (SCRATCH, SRC_DOTX, OUT_DOCX_VN);
+# VÍ DỤ THAM KHẢO (Profile A — Báo cáo cuối kỳ tiếng Việt theo mẫu của khoa/trường).
+# Tệp này chứa các hằng số đường dẫn mẫu (SCRATCH, SRC_DOTX, OUT_DOCX_VN);
 # khi tái sử dụng cho môn mới, hãy cập nhật đường dẫn và nạp helper từ ../../omml_builder.py.
 
 """
-Builds the official Vietnamese TDTU Faculty of Information Technology Final Report DOCX
-(SV000002_SV000001_VN.docx) from Template_VN.dotx, preserving all official TDTU
+Builds a formal Vietnamese academic Final Report DOCX
+(SV000002_SV000001_VN.docx) from Template_VN.dotx, preserving all official
 Vietnamese front-matter pages and populating CHƯƠNG 1. LỜI GIẢI
 (Bài 1 - Bài 10) + TÀI LIỆU THAM KHẢO with natural student academic prose and clean metadata.
 """
@@ -147,7 +147,7 @@ def main():
     body = doc.element.body
 
     # Sanity-check Template_VN anchors
-    assert "TÔN ĐỨC THẮNG" in "".join(body[1].itertext()), "Unexpected Template_VN body[1]"
+    assert "".join(body[1].itertext()).strip(), "Unexpected empty Template_VN body[1]"
     assert "Nguyễn Văn A" in "".join(body[45].itertext()), "Unexpected Template_VN body[45]"
     assert body[121].find(f"{W}pPr") is not None and body[121].find(f"{W}pPr").find(f"{W}sectPr") is not None, (
         "body[121] must be Roman-to-Arabic section break!"
@@ -211,7 +211,7 @@ def main():
     replace_para_text_keep_rpr(
         body[61],
         "Nếu có sai sót liên quan đến quy chế học thuật, chúng tôi xin hoàn toàn chịu trách nhiệm về nội dung "
-        "báo cáo của mình. Trường Đại học Tôn Đức Thắng không liên quan đến những vi phạm tác quyền, "
+        "báo cáo của mình. Nhà trường không liên quan đến những vi phạm tác quyền, "
         "bản quyền do nhóm gây ra trong quá trình thực hiện (nếu có).",
     )
     for idx in (59, 60, 61):
@@ -269,7 +269,6 @@ def main():
         ("RREF", "Reduced Row Echelon Form (Ma trận dạng bậc thang rút gọn)"),
         ("SSE", "Sum of Squared Errors (Tổng bình phương sai số)"),
         ("SST", "Total Sum of Squares (Tổng bình phương toàn phần)"),
-        ("TDTU", "Trường Đại học Tôn Đức Thắng"),
     ]
     abbr_tbl = doc.add_table(rows=len(vn_abbrs), cols=2)
     abbr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER

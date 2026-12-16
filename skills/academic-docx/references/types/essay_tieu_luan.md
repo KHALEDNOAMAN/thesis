@@ -5,9 +5,9 @@
 - Đặc trưng: trọng tâm nằm ở hệ thống khái niệm lý luận chính xác, lập luận chặt chẽ, liên hệ thực tiễn Việt Nam hoặc sinh viên có số liệu/dẫn chứng thật và trích dẫn nguồn chính thống.
 
 ## 2. Profile định dạng khuyến nghị
-- **Profile A** ([../profile_tdtu_report.md](../profile_tdtu_report.md)) khi nộp theo quy chuẩn tiểu luận Khoa/Trường:
-  - Khổ A4, `Times New Roman 13 pt`, căn đều 2 biên (`Justify`), thụt đầu dòng `1.0–1.27 cm`, giãn dòng `1.2–1.5 lines` (kiểm tra thông báo giảng viên vì từng Khoa TDTU có thể quy định `1.2`, `1.3` hoặc `1.5 lines`).
-  - Lề phổ biến tại TDTU: Trên `3.0–3.5 cm`, Dưới `2.5–3.0 cm`, Trái `3.5 cm`, Phải `2.0 cm` (nếu Khoa phát template riêng thì bám đúng thông số template; nếu chưa có thông báo chi tiết, cần đối chiếu thông báo giảng viên).
+- **Profile A** ([../profile_formal_report.md](../profile_formal_report.md)) khi nộp theo quy chuẩn tiểu luận của khoa/trường:
+  - Khổ A4, `Times New Roman 13 pt`, căn đều 2 biên (`Justify`), thụt đầu dòng `1.0–1.27 cm`, giãn dòng `1.2–1.5 lines` (kiểm tra thông báo giảng viên vì mỗi đơn vị đào tạo có thể quy định `1.2`, `1.3` hoặc `1.5 lines`).
+  - Lề thông số thường gặp (ưu tiên template của đơn vị nếu có): Trên `3.0–3.5 cm`, Dưới `2.5–3.0 cm`, Trái `3.5 cm`, Phải `2.0 cm` (nếu khoa/trường phát template riêng thì bám đúng thông số template; nếu chưa có thông báo chi tiết, cần đối chiếu thông báo giảng viên).
   - Bìa ngoài (và bìa lót nếu yêu cầu), Mục lục tự động, đánh số trang La Mã ở phần đầu và Ả Rập từ Phần Mở đầu trở đi.
 
 ## 3. Cấu trúc chương mục chuẩn

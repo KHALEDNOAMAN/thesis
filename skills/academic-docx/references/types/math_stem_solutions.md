@@ -5,7 +5,7 @@
 - Đặc trưng: mỗi bước biến đổi phải chính xác tuyệt đối, công thức dựng bằng **Word Equation OMML (`Cambria Math`)** và trích dẫn rõ định lý/định luật/thuật toán làm cơ sở.
 
 ## 2. Profile định dạng khuyến nghị
-- **Báo cáo giữa kỳ / cuối kỳ nộp theo mẫu Khoa**: Dùng **Profile A** ([../profile_tdtu_report.md](../profile_tdtu_report.md)). Giữ nguyên đánh số chương mà đề bài quy định (ví dụ đề ghi `Chapter 1: Solutions` thì giữ `CHƯƠNG 1. LỜI GIẢI`).
+- **Báo cáo giữa kỳ / cuối kỳ nộp theo mẫu của khoa/trường**: Dùng **Profile A** ([../profile_formal_report.md](../profile_formal_report.md)). Giữ nguyên đánh số chương mà đề bài quy định (ví dụ đề ghi `Chapter 1: Solutions` thì giữ `CHƯƠNG 1. LỜI GIẢI`).
 - **Bài tập tuần / bài nộp cá nhân không bắt buộc khung bìa Khoa**: Dùng **Profile B** ([../profile_compact_answer.md](../profile_compact_answer.md)) với dòng đầu ghi họ tên và MSSV, công thức OMML `Cambria Math 12 pt`.
 
 ## 3. Cấu trúc chương mục chuẩn

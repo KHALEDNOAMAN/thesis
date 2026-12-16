@@ -632,7 +632,7 @@ def sanitize_docx_package(
 ):
     """Dọn sạch metadata tồn dư của template cũ (Zotero, customXml MERN Stack, tác giả cũ, font CJK).
 
-    Lý do: Template Khoa CNTT kế thừa từ nhiều năm có thể giữ lại customXml, ZOTERO_PREF và
+    Lý do: Template kế thừa từ nhiều năm có thể giữ lại customXml, ZOTERO_PREF và
     font fallback CJK khiến Word nhúng YuGothic-Regular vào PDF và bị công cụ pháp y gắn cờ.
     """
     CP_NS = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
@@ -714,7 +714,7 @@ def sanitize_docx_package(
 
                 _set_app("Template", "Normal.dotm")
                 _set_app("TotalTime", str(total_time_minutes))
-                _set_app("Company", "Ton Duc Thang University")
+                _set_app("Company", "")
                 data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
             elif low == "word/fonttable.xml":

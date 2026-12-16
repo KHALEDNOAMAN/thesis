@@ -1,4 +1,4 @@
-# VÍ DỤ THAM KHẢO (Profile A — Báo cáo cuối kỳ tiếng Việt chuẩn Khoa CNTT TDTU).
+# VÍ DỤ THAM KHẢO (Profile A — Báo cáo cuối kỳ tiếng Việt theo mẫu của khoa/trường).
 # Tệp này chứa các hằng số đường dẫn lịch sử (SCRATCH, SRC_DOTX, OUT_DOCX_VN);
 # khi tái sử dụng cho môn mới, hãy cập nhật đường dẫn và nạp helper từ ../../omml_builder.py.
 

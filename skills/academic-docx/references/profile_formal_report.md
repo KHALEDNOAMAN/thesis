@@ -1,14 +1,14 @@
-# Profile A — Báo cáo chính thức chuẩn Khoa CNTT TDTU
+# Profile A — Báo cáo/tiểu luận chính thức theo mẫu của khoa/trường
 
-Hồ sơ chuẩn hóa từ bộ báo cáo cuối kỳ Đại số tuyến tính (`SV000002_SV000001_VN.docx/.pdf` và `SV000002_SV000001.docx/.pdf`), bám chặt mẫu chính thức của Khoa Công nghệ thông tin — Trường Đại học Tôn Đức Thắng.
+Hồ sơ chuẩn hóa từ mẫu báo cáo học thuật chính thức (`SV000002_SV000001_VN.docx/.pdf` và `SV000002_SV000001.docx/.pdf`), bám chặt cấu trúc quy chuẩn của mẫu báo cáo khoa/trường.
 
 ---
 
-## 1. Quy tắc bắt buộc về mẫu Khoa (Template)
+## 1. Quy tắc bắt buộc về mẫu báo cáo của đơn vị đào tạo (Template)
 
-- **Tuyệt đối không dựng tay từ trang trắng** khi đề yêu cầu mẫu báo cáo Khoa CNTT (sai mẫu Khoa có thể bị 0 điểm toàn bài).
-- **Bản tiếng Việt**: Clone từ `Template_VN.dotx` bằng cách chuyển đổi content-type trong `[Content_Types].xml`:
-  - Thay `application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml` thành `application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml` (xem hàm `convert_dotx_to_docx` trong [../scripts/examples/tdtu_report_vn/build_final_report_vn.py](../scripts/examples/tdtu_report_vn/build_final_report_vn.py)).
+- **Tuyệt đối không dựng tay từ trang trắng** khi đề yêu cầu dùng mẫu báo cáo chính thức của khoa/trường (sai mẫu có thể bị trừ điểm nặng hoặc 0 điểm toàn bài).
+- **Bản tiếng Việt**: Clone từ tệp mẫu `.dotx` của khoa (ví dụ `Template_VN.dotx`) bằng cách chuyển đổi content-type trong `[Content_Types].xml`:
+  - Thay `application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml` thành `application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml` (xem hàm `convert_dotx_to_docx` trong [../scripts/examples/formal_report_vn/build_final_report_vn.py](../scripts/examples/formal_report_vn/build_final_report_vn.py)).
 - **Bản tiếng Anh**: Clone trực tiếp từ `Template_EN.docx`.
 - Giữ nguyên toàn bộ khung trang bìa, khung viền bìa, cấu trúc `Section` (đánh số trang La Mã `i, ii, iii...` ở phần đầu và Ả Rập `1, 2, 3...` ở phần nội dung chính) và hệ thống `Style` (`Heading 1`, `Heading 2`, `Caption`, `TableofFigures`) của mẫu Khoa.
 
@@ -85,4 +85,4 @@ Hồ sơ chuẩn hóa từ bộ báo cáo cuối kỳ Đại số tuyến tính 
 
 ## 6. Mã nguồn tham khảo thực tế
 
-Xem bộ script hoàn chỉnh đã kiểm chứng tại [../scripts/examples/tdtu_report_vn/](../scripts/examples/tdtu_report_vn/) (`build_final_report_vn.py`, `vn_exercises_part1.py`, `vn_exercises_part2.py`).
+Xem bộ script hoàn chỉnh đã kiểm chứng tại [../scripts/examples/formal_report_vn/](../scripts/examples/formal_report_vn/) (`build_final_report_vn.py`, `vn_exercises_part1.py`, `vn_exercises_part2.py`).

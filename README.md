@@ -1,6 +1,6 @@
 # Thesis
 
-Plugin tổng hợp quy trình, mẫu trình bày, kho hướng dẫn theo 9 loại bài học thuật, chuẩn trích dẫn APA 7 / IEEE, bộ kiểm tra tự động và các script Word/PDF chất lượng cao theo chuẩn Trường Đại học Tôn Đức Thắng (TDTU) và phiếu bài làm tối giản (`SV000001.docx`).
+Plugin tổng hợp quy trình, mẫu trình bày, kho hướng dẫn theo 9 loại bài học thuật, chuẩn trích dẫn APA 7 / IEEE, bộ kiểm tra tự động và các script Word/PDF chất lượng cao theo mẫu báo cáo chính thức của khoa/trường và phiếu bài làm tối giản (`SV000001.docx`).
 
 ## Thành phần đi kèm
 
@@ -17,7 +17,7 @@ Plugin tổng hợp quy trình, mẫu trình bày, kho hướng dẫn theo 9 lo�
     - `types/internship_report.md` (Báo cáo thực tập doanh nghiệp / tốt nghiệp)
     - `types/presentation_handout.md` (Tài liệu tóm tắt đi kèm slide 1–2 trang)
     - `types/exam_answer_sheet.md` (Phiếu trả lời bài thi tự luận / kiểm tra viết ngắn)
-  - `profile_tdtu_report.md` & `profile_compact_answer.md`: Hai hồ sơ định dạng chuẩn (Profile A và Profile B).
+  - `profile_formal_report.md` & `profile_compact_answer.md`: Hai hồ sơ định dạng chuẩn (Profile A và Profile B).
   - `citation_guide.md`: Hướng dẫn trích dẫn APA 7 & IEEE đầy đủ (sách, chương sách, bài báo, website, văn bản pháp luật VN, bộ giáo trình Bộ GD&ĐT 2021 & Văn kiện Đại hội XIII đã xác minh ISBN).
   - `writing_quality.md`: Kỹ thuật viết Phần Mở đầu, Kết luận, đoạn lập luận chặt chẽ, liên kết đoạn tự nhiên và chống đạo văn.
   - `style_de_ai.md`, `rubric_checklist.md`, `pitfalls.md`: Xóa vết AI, bẫy mất điểm rubric và sổ tay lỗi kỹ thuật Word/OMML/PowerShell.
@@ -28,11 +28,11 @@ Plugin tổng hợp quy trình, mẫu trình bày, kho hướng dẫn theo 9 lo�
   - `export_pdf.py`: CLI cập nhật Mục lục/Danh mục hình bảng và xuất PDF vector qua Microsoft Word COM.
   - `audit_pdfs.py`: CLI kiểm tra `/Author`, font CJK fallback, token lỗi và xuất PNG từng trang.
   - `inspect_docx.py`: CLI đọc cấu trúc XML, lề, font, style và bảng của bất kỳ tệp `.docx` mẫu nào.
-  - `examples/`: Bộ ví dụ tham chiếu cho báo cáo ĐSTT (`tdtu_report_vn/`), tiểu luận (`essay_example.py`) và bài thi mạng (`compact_answer_example.py`).
+  - `examples/`: Bộ ví dụ tham chiếu cho báo cáo học thuật (`formal_report_vn/`), tiểu luận (`essay_example.py`) và bài thi mạng (`compact_answer_example.py`).
 
 ## Cách sử dụng
 
 Chỉ cần gửi đề bài, rubric hoặc file mẫu và yêu cầu trực tiếp:
-- *"Viết tiểu luận / báo cáo đồ án hoặc báo cáo cuối kỳ chuẩn mẫu Khoa TDTU và xuất PDF sạch vết AI"*
+- *"Viết tiểu luận / báo cáo đồ án hoặc báo cáo cuối kỳ chuẩn mẫu khoa/trường và xuất PDF sạch vết AI"*
 - *"Làm báo cáo thực hành lab, bài thi mạng hoặc phiếu trả lời tự luận gọn như SV000001.docx"*
 - *"Kiểm tra, sửa lỗi định dạng/trích dẫn APA 7-IEEE, xóa vết AI và xuất lại PDF cho báo cáo này"*

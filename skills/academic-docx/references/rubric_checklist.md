@@ -70,13 +70,13 @@ Trước khi dựng `.docx`, lập bảng ánh xạ 4 cột cho toàn bộ đề
 
 ---
 
-## 3. Danh mục kiểm tra trước khi nộp E-learning
+## 3. Danh mục kiểm tra trước khi nộp lên hệ thống nộp bài (LMS)
 
 - [ ] **Định dạng tệp**: Xuất đúng `.pdf` theo yêu cầu (không nộp nhầm `.docx` nếu đề chỉ nhận `.pdf`).
 - [ ] **Tên tệp nộp**: Đúng quy ước MSSV (ví dụ `SV000002_SV000001.pdf` hoặc `SV000001.pdf`). Nếu nộp bản tiếng Việt của báo cáo song ngữ, **đổi tên bỏ hậu tố `_VN`** trước khi tải lên.
 - [ ] **Một ngôn ngữ duy nhất**: Không nộp đồng thời hai tệp EN và VN vào cùng một mục nộp bài.
 - [ ] **Đúng lớp & đúng mục**: Kiểm tra nộp đúng mục `FinalReport` của lớp **Lý thuyết** hay lớp **Thực hành**.
-- [ ] **Mọi thành viên đều nộp**: Nhóm 2 người thì **cả 2 sinh viên** đều phải nộp bài trên tài khoản E-learning của mình (trừ khi thông báo ghi rõ chỉ nhóm trưởng nộp).
+- [ ] **Mọi thành viên đều nộp**: Nhóm 2 người thì **cả 2 sinh viên** đều phải nộp bài trên tài khoản hệ thống nộp bài (LMS) của mình (trừ khi thông báo ghi rõ chỉ nhóm trưởng nộp).
 - [ ] **Tệp đính kèm bổ sung**: Rà thông báo giảng viên xem có bắt buộc kèm biểu mẫu tự đánh giá nhóm (`self-evaluation`) hay không.
 - [ ] **Học vị giảng viên & tên chương**: Khớp 100% thực tế (`ThS.` tiếng Việt / `MIT.` tiếng Anh) và giữ đúng tên chương đề yêu cầu (ví dụ `CHƯƠNG 1. LỜI GIẢI` ứng với `Chapter 1: Solutions`).
 - [ ] **Kiểm chứng PDF sau cùng**: Không lỗi field (`Error!`, `Bookmark not defined`), không rách dòng cuối bảng, không font CJK lạ, `/Author` đúng tên sinh viên.

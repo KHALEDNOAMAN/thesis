@@ -5,7 +5,7 @@
 - Khác với đồ án phần mềm (trọng tâm vào chức năng sản phẩm), báo cáo NCKH đặt trọng tâm vào **tính mới của phương pháp**, **thiết kế thực nghiệm tái lập được** và **đối chứng định lượng với các phương pháp nền (baseline)**.
 
 ## 2. Profile định dạng khuyến nghị
-- **Báo cáo tổng kết đề tài NCKH nộp tại trường (TDTU)**: Dùng **Profile A** ([../profile_tdtu_report.md](../profile_tdtu_report.md)) — khổ A4, `Times New Roman 13 pt`, đủ phần đầu La Mã (có Tóm tắt tiếng Việt và `Abstract` tiếng Anh), đánh số hình/bảng động, tài liệu tham khảo chuẩn **IEEE** (cho ngành CNTT/Kỹ thuật) hoặc **APA 7** (cho Khoa học xã hội/Kinh tế).
+- **Báo cáo tổng kết đề tài NCKH nộp theo mẫu đơn vị đào tạo**: Dùng **Profile A** ([../profile_formal_report.md](../profile_formal_report.md)) — khổ A4, `Times New Roman 13 pt`, đủ phần đầu La Mã (có Tóm tắt tiếng Việt và `Abstract` tiếng Anh), đánh số hình/bảng động, tài liệu tham khảo chuẩn **IEEE** (cho khối kỹ thuật/CNTT) hoặc **APA 7** (cho Khoa học xã hội/Kinh tế).
 - **Bài báo nộp hội nghị theo mẫu IEEE 2 cột**: Cần đối chiếu trực tiếp template `.docx` của hội nghị/khoa (không tự phỏng đoán kích thước cột nếu có file mẫu).
 
 ## 3. Cấu trúc chương mục chuẩn (Khung IMRaD mở rộng)
