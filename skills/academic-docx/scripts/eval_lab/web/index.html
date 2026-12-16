@@ -10,6 +10,7 @@
       if (savedScheme === "light" || savedScheme === "dark") {
         var metaScheme = document.querySelector('meta[name="color-scheme"]');
         if (metaScheme) metaScheme.content = savedScheme;
+        document.documentElement.setAttribute("data-theme", savedScheme);
       }
     } catch (err) {}
   </script>
@@ -145,7 +146,7 @@
         class="tabpanel"
         role="tabpanel"
         aria-labelledby="tab-trials"
-        hidden="until-found"
+        hidden
       >
         <div class="panel-inner">
           <section class="surface-block" aria-labelledby="trials-heading">
@@ -199,7 +200,7 @@
         class="tabpanel"
         role="tabpanel"
         aria-labelledby="tab-regression"
-        hidden="until-found"
+        hidden
       >
         <div class="panel-inner">
           <div class="regime-layout">
@@ -280,7 +281,7 @@
         class="tabpanel"
         role="tabpanel"
         aria-labelledby="tab-runner"
-        hidden="until-found"
+        hidden
       >
         <div class="panel-inner">
           <div class="runner-grid">

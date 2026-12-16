@@ -250,8 +250,14 @@
 
   function applyColorSchemeMeta(stored) {
     const meta = document.querySelector('meta[name="color-scheme"]');
-    if (!meta) return;
-    meta.content = stored === "light" || stored === "dark" ? stored : "light dark";
+    if (meta) {
+      meta.content = stored === "light" || stored === "dark" ? stored : "light dark";
+    }
+    if (stored === "light" || stored === "dark") {
+      document.documentElement.setAttribute("data-theme", stored);
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
   }
 
   function toggleColorScheme() {
@@ -313,11 +319,7 @@
         btn.toggleAttribute("focusgroupstart", active);
       }
       if (panel) {
-        if (active) {
-          panel.hidden = false;
-        } else {
-          panel.hidden = "until-found";
-        }
+        panel.hidden = !active;
       }
     }
 
@@ -344,7 +346,6 @@
 
     for (const id of TAB_IDS) {
       const btn = getTabButton(id);
-      const panel = getTabPanel(id);
       if (btn) {
         btn.addEventListener("click", () => selectTab(id, { focus: false }));
         if (nativeFocusGroup) {
@@ -353,12 +354,6 @@
             if (state.activeTab !== id) selectTab(id, { focus: false });
           });
         }
-      }
-      if (panel) {
-        // Đồng bộ tab khi người dùng dùng chức năng Tìm trong trang (Ctrl+F) vào panel ẩn
-        panel.addEventListener("beforematch", () => {
-          selectTab(id, { focus: false });
-        });
       }
     }
 
@@ -798,12 +793,14 @@
                 className: "stage-label",
                 text: st.label || STAGE_FALLBACK_LABELS[st.stage_id] || st.stage_id || `Bước ${index + 1}`,
               }),
-              el("div", { className: "stage-rate-row" }, [
-                el("span", { text: "Tỷ lệ đạt" }),
-                el("span", { text: `${clampedPct.toFixed(1)}%` }),
+              el("div", { className: "stage-footer" }, [
+                el("div", { className: "stage-rate-row" }, [
+                  el("span", { text: "Tỷ lệ đạt" }),
+                  el("span", { text: `${clampedPct.toFixed(1)}%` }),
+                ]),
+                el("div", { className: "stage-track" }, [fill]),
+                toggleBtn,
               ]),
-              el("div", { className: "stage-track" }, [fill]),
-              toggleBtn,
               noteEl,
             ]);
           })
@@ -1908,7 +1905,7 @@
             "aria-pressed": active ? "true" : "false",
           },
           [
-            el("span", null, [
+            el("span", { className: "regime-item-text" }, [
               el("span", { className: "regime-item-code", text: reg.regime_id || "" }),
               el("span", { className: "regime-item-title", text: reg.title || reg.regime_id || "" }),
             ]),

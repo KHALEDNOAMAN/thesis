@@ -28,6 +28,15 @@
   --surface-hover-light: #eaeae3;
   --surface-hover-dark: #282c34;
 
+  --btn-subtle-bg-light: #ffffff;
+  --btn-subtle-bg-dark: #262b34;
+  --btn-subtle-hover-light: #eaeae3;
+  --btn-subtle-hover-dark: #323946;
+  --btn-subtle-ink-light: #141413;
+  --btn-subtle-ink-dark: #f2f3f5;
+  --btn-subtle-border-light: #bebeb4;
+  --btn-subtle-border-dark: #4f5769;
+
   --border-light: #dcdcd4;
   --border-dark: #2d313a;
 
@@ -86,6 +95,10 @@
   --surface: var(--surface-light);
   --surface-muted: var(--surface-muted-light);
   --surface-hover: var(--surface-hover-light);
+  --btn-subtle-bg: var(--btn-subtle-bg-light);
+  --btn-subtle-hover: var(--btn-subtle-hover-light);
+  --btn-subtle-ink: var(--btn-subtle-ink-light);
+  --btn-subtle-border: var(--btn-subtle-border-light);
   --border: var(--border-light);
   --border-strong: var(--border-strong-light);
   --ink: var(--ink-light);
@@ -127,6 +140,10 @@
     --surface: var(--surface-dark);
     --surface-muted: var(--surface-muted-dark);
     --surface-hover: var(--surface-hover-dark);
+    --btn-subtle-bg: var(--btn-subtle-bg-dark);
+    --btn-subtle-hover: var(--btn-subtle-hover-dark);
+    --btn-subtle-ink: var(--btn-subtle-ink-dark);
+    --btn-subtle-border: var(--btn-subtle-border-dark);
     --border: var(--border-dark);
     --border-strong: var(--border-strong-dark);
     --ink: var(--ink-dark);
@@ -150,13 +167,18 @@
   }
 }
 
-/* Ánh xạ ghi đè từ <meta name="color-scheme"> vào CSS color-scheme */
-:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+/* Ánh xạ ghi đè từ <meta name="color-scheme"> và data-theme vào CSS color-scheme */
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
+:root[data-theme="dark"] {
   color-scheme: dark;
   --bg: var(--bg-dark);
   --surface: var(--surface-dark);
   --surface-muted: var(--surface-muted-dark);
   --surface-hover: var(--surface-hover-dark);
+  --btn-subtle-bg: var(--btn-subtle-bg-dark);
+  --btn-subtle-hover: var(--btn-subtle-hover-dark);
+  --btn-subtle-ink: var(--btn-subtle-ink-dark);
+  --btn-subtle-border: var(--btn-subtle-border-dark);
   --border: var(--border-dark);
   --border-strong: var(--border-strong-dark);
   --ink: var(--ink-dark);
@@ -179,12 +201,17 @@
   --series-point: var(--series-point-dark);
 }
 
-:root:has(> head > meta[name="color-scheme"][content="light"]) {
+:root:has(> head > meta[name="color-scheme"][content="light"]),
+:root[data-theme="light"] {
   color-scheme: light;
   --bg: var(--bg-light);
   --surface: var(--surface-light);
   --surface-muted: var(--surface-muted-light);
   --surface-hover: var(--surface-hover-light);
+  --btn-subtle-bg: var(--btn-subtle-bg-light);
+  --btn-subtle-hover: var(--btn-subtle-hover-light);
+  --btn-subtle-ink: var(--btn-subtle-ink-light);
+  --btn-subtle-border: var(--btn-subtle-border-light);
   --border: var(--border-light);
   --border-strong: var(--border-strong-light);
   --ink: var(--ink-light);
@@ -213,6 +240,10 @@
     --surface: light-dark(var(--surface-light), var(--surface-dark));
     --surface-muted: light-dark(var(--surface-muted-light), var(--surface-muted-dark));
     --surface-hover: light-dark(var(--surface-hover-light), var(--surface-hover-dark));
+    --btn-subtle-bg: light-dark(var(--btn-subtle-bg-light), var(--btn-subtle-bg-dark));
+    --btn-subtle-hover: light-dark(var(--btn-subtle-hover-light), var(--btn-subtle-hover-dark));
+    --btn-subtle-ink: light-dark(var(--btn-subtle-ink-light), var(--btn-subtle-ink-dark));
+    --btn-subtle-border: light-dark(var(--btn-subtle-border-light), var(--btn-subtle-border-dark));
     --border: light-dark(var(--border-light), var(--border-dark));
     --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
     --ink: light-dark(var(--ink-light), var(--ink-dark));
@@ -345,23 +376,25 @@ body {
 
 /* Nút đổi Sáng/Tối phân nhánh thuần CSS theo color-scheme hiện hành */
 .btn-theme {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--btn-subtle-border);
   border-radius: var(--radius-md);
-  background-color: var(--surface);
-  color: var(--ink);
+  background-color: var(--btn-subtle-bg);
+  color: var(--btn-subtle-ink);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 150ms ease-out, border-color 150ms ease-out;
 }
 
 .btn-theme:hover {
-  background-color: var(--surface-muted);
+  background-color: var(--btn-subtle-hover);
   border-color: var(--border-strong);
 }
 
@@ -376,27 +409,31 @@ body {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-to-dark {
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-to-dark {
     display: none;
   }
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-to-light {
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-to-light {
     display: inline-flex;
   }
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-to-dark {
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-to-dark,
+:root[data-theme="dark"] .theme-opt-to-dark {
   display: none;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-to-light {
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-to-light,
+:root[data-theme="dark"] .theme-opt-to-light {
   display: inline-flex;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-to-dark {
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-to-dark,
+:root[data-theme="light"] .theme-opt-to-dark {
   display: inline-flex;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-to-light {
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-to-light,
+:root[data-theme="light"] .theme-opt-to-light {
   display: none;
 }
 
@@ -503,15 +540,18 @@ body {
   border-block-end: 3px solid var(--accent);
 }
 
-/* Xếp chồng panel cùng ô lưới để hidden="until-found" không để lại khe hở thừa */
+/* Bảo đảm tabpanel ẩn thoát hoàn toàn khỏi bố cục và vùng nhận sự kiện chuột */
 .panels-stack {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: block;
 }
 
 .tabpanel {
-  grid-area: 1 / 1;
   min-inline-size: 0;
+}
+
+.tabpanel[hidden] {
+  display: none !important;
+  pointer-events: none;
 }
 
 .panel-inner {
@@ -688,6 +728,14 @@ body {
   font-weight: 600;
   color: var(--ink);
   line-height: 1.35;
+  min-block-size: calc(1.35em * 2);
+}
+
+.stage-footer {
+  margin-block-start: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .stage-rate-row {
@@ -722,22 +770,25 @@ body {
 }
 
 .stage-note-toggle {
+  appearance: none;
   align-self: flex-start;
-  padding: 4px 8px;
-  margin-block-start: auto;
-  border: 1px solid var(--border);
+  padding: 5px 10px;
+  border: 1px solid var(--btn-subtle-border);
   border-radius: var(--radius-sm);
-  background-color: var(--surface);
-  color: var(--ink-secondary);
+  background-color: var(--btn-subtle-bg);
+  color: var(--btn-subtle-ink);
   font: inherit;
   font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
 }
 
 .stage-note-toggle:hover {
-  background-color: var(--surface-hover);
-  border-color: var(--border-strong);
+  background-color: var(--btn-subtle-hover);
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 .stage-note-body {
@@ -857,6 +908,7 @@ body {
 .btn-primary,
 .btn-secondary,
 .btn-ghost {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -866,6 +918,7 @@ body {
   font: inherit;
   font-size: 0.875rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
 }
@@ -897,13 +950,14 @@ body {
 }
 
 .btn-ghost {
-  border: 1px solid var(--border);
-  background-color: transparent;
-  color: var(--ink-secondary);
+  border: 1px solid var(--btn-subtle-border);
+  background-color: var(--btn-subtle-bg);
+  color: var(--btn-subtle-ink);
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background-color: var(--surface-muted);
+  background-color: var(--btn-subtle-hover);
+  border-color: var(--accent);
   color: var(--ink);
 }
 
@@ -1046,7 +1100,12 @@ body {
   white-space: nowrap;
 }
 
+.trials-table td:last-child {
+  white-space: nowrap;
+}
+
 .trial-cell-btn {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1184,7 +1243,7 @@ body {
 /* Tab 3: Phòng thí nghiệm hồi quy */
 .regime-layout {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -1197,11 +1256,13 @@ body {
 }
 
 .regime-item-btn {
+  appearance: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   inline-size: 100%;
+  min-inline-size: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1211,6 +1272,18 @@ body {
   text-align: start;
   cursor: pointer;
   transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.regime-item-text,
+.regime-item-btn > span:first-child {
+  flex: 1 1 0%;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.regime-item-btn .state-tag {
+  flex-shrink: 0;
 }
 
 .regime-item-btn:hover {
@@ -1228,6 +1301,8 @@ body {
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .regime-item-code {
@@ -1236,6 +1311,8 @@ body {
   font-size: 0.75rem;
   color: var(--ink-muted);
   margin-block-end: 2px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .regime-workspace {
