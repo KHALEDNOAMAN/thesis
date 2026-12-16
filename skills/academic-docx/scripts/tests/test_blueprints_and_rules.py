@@ -1,9 +1,9 @@
 """
-Bộ kiểm thử tích hợp cho Thesis v2.0:
-- Đủ 12 nhóm kiểm tra của check_docx.py v2 (bao gồm các tệp .docx cố ý vi phạm từng lỗi mới).
+Bộ kiểm thử tích hợp cho Thesis:
+- Đủ 12 nhóm kiểm tra của check_docx.py (bao gồm các tệp .docx cố ý vi phạm từng lỗi mới).
 - 3 hàm mở rộng của docx_helpers.py (add_latex_equation, add_prose_with_inline_latex, add_regression_report_block).
 - Sinh trọn bộ 6 mẫu báo cáo trong templates_gallery.py (vượt qua check_docx --genre <id> --strict với 0 lỗi).
-- Xác minh export_pdf.py (--verify-pdf), plugin.json (v2.0.0) và toàn bộ liên kết tương đối trong SKILL.md / README.md.
+- Xác minh export_pdf.py (--verify-pdf), plugin.json và toàn bộ liên kết tương đối trong SKILL.md / README.md.
 """
 from __future__ import annotations
 
@@ -496,7 +496,7 @@ class TestDocsPackagingAndExportCli(unittest.TestCase):
     def test_plugin_json_v2_valid_and_neutral(self) -> None:
         raw = (PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8")
         data = json.loads(raw)
-        self.assertEqual(data["version"], "2.0.0")
+        self.assertEqual(data["version"], "1.0.0")
         self.assertEqual(len(data["suggestedPrompts"]), 3)
         for tok in FORBIDDEN_UNI_TOKENS:
             self.assertNotIn(tok.lower(), raw.lower(), f"plugin.json chứa chuỗi bị cấm: {tok}")

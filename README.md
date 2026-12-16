@@ -1,8 +1,8 @@
-# Thesis (v2.0.0)
+# Thesis
 
 Plugin học thuật toàn diện cho quy trình soạn thảo, phân tích dữ liệu, kiểm chứng kỹ thuật/toán học, dựng hình học 2D/3D, biên dịch LaTeX→OMML, quản lý trích dẫn APA 7 / IEEE và xuất PDF vector chuẩn hóa cho **13 loại tài liệu học thuật** theo mẫu chính thức của khoa/trường (Profile A) hoặc phiếu bài làm tối giản `SV000001.docx` (Profile B).
 
-## Điểm mới nổi bật trong Thesis v2.0.0
+## Tính năng chính
 
 - **13 loại tài liệu học thuật** kèm bộ luật bắt buộc cấp máy (`mandatory_rules.toml`) và cẩm nang chuẩn quốc tế (`deep_regulations.md`: ISO 80000-2, APA 7 JARS, IEEE, SRS traceability, PRISMA, NDA).
 - **Cổng chấm điểm tin cậy & lọc bằng chứng MMR** (`intake_confidence.py`): gộp tín hiệu bằng log-odds Bayesian, phân 3 tầng `AUTO_ACCEPT` / `NEEDS_CONFIRMATION` / `REJECT_OR_HOLD`, kiểm tổng điểm rubric và phát hiện trang có hình vẽ cần soi PNG bằng mắt.
@@ -29,7 +29,7 @@ Plugin học thuật toàn diện cho quy trình soạn thảo, phân tích dữ
     - [types/internship_report.md](skills/academic-docx/references/types/internship_report.md) (Báo cáo thực tập doanh nghiệp / tốt nghiệp)
     - [types/presentation_handout.md](skills/academic-docx/references/types/presentation_handout.md) (Tài liệu phát tay đi kèm slide 1–2 trang)
     - [types/exam_answer_sheet.md](skills/academic-docx/references/types/exam_answer_sheet.md) (Phiếu trả lời bài thi tự luận / kiểm tra viết ngắn)
-  - Quy chuẩn lõi v2.0: [mandatory_rules.toml](skills/academic-docx/references/mandatory_rules.toml), [deep_regulations.md](skills/academic-docx/references/deep_regulations.md), [confidence_gating.md](skills/academic-docx/references/confidence_gating.md), [latex_and_geometry.md](skills/academic-docx/references/latex_and_geometry.md), [regression_and_resilience.md](skills/academic-docx/references/regression_and_resilience.md), [quick_sources.toml](skills/academic-docx/references/quick_sources.toml).
+  - Quy chuẩn lõi: [mandatory_rules.toml](skills/academic-docx/references/mandatory_rules.toml), [deep_regulations.md](skills/academic-docx/references/deep_regulations.md), [confidence_gating.md](skills/academic-docx/references/confidence_gating.md), [latex_and_geometry.md](skills/academic-docx/references/latex_and_geometry.md), [regression_and_resilience.md](skills/academic-docx/references/regression_and_resilience.md), [quick_sources.toml](skills/academic-docx/references/quick_sources.toml).
   - Hồ sơ định dạng & chất lượng viết: [profile_formal_report.md](skills/academic-docx/references/profile_formal_report.md), [profile_compact_answer.md](skills/academic-docx/references/profile_compact_answer.md), [citation_guide.md](skills/academic-docx/references/citation_guide.md), [writing_quality.md](skills/academic-docx/references/writing_quality.md), [style_de_ai.md](skills/academic-docx/references/style_de_ai.md), [rubric_checklist.md](skills/academic-docx/references/rubric_checklist.md), [pitfalls.md](skills/academic-docx/references/pitfalls.md).
 - **`skills/academic-docx/scripts/`**:
   - [intake_confidence.py](skills/academic-docx/scripts/intake_confidence.py): Phân tích đề & rubric có điểm tin cậy log-odds, kiểm tổng điểm, cảnh báo hình vẽ và lọc bằng chứng MMR.
@@ -41,7 +41,7 @@ Plugin học thuật toàn diện cho quy trình soạn thảo, phân tích dữ
   - [docx_helpers.py](skills/academic-docx/scripts/docx_helpers.py): Thư viện dựng `.docx` dùng chung tích hợp `add_latex_equation`, `add_prose_with_inline_latex` và `add_regression_report_block`.
   - [omml_builder.py](skills/academic-docx/scripts/omml_builder.py): Dựng phần tử OMML nền tảng, caption động (`STYLEREF` + `SEQ`) và `sanitize_docx_package`.
   - [templates_gallery.py](skills/academic-docx/scripts/templates_gallery.py): CLI & API sinh 6 mẫu báo cáo thường dùng (`formal_report`, `essay`, `research_imrad`, `data_regression_report`, `lab_sheet`, `compact_exam`).
-  - [check_docx.py](skills/academic-docx/scripts/check_docx.py): Bộ kiểm định `.docx` v2.0 gồm 12 nhóm (bổ sung song ánh trích dẫn, vị trí Caption, Heading mồ côi/toán tử thô và cổng luật `--genre`).
+  - [check_docx.py](skills/academic-docx/scripts/check_docx.py): Bộ kiểm định `.docx` gồm 12 nhóm (bổ sung song ánh trích dẫn, vị trí Caption, Heading mồ côi/toán tử thô và cổng luật `--genre`).
   - [export_pdf.py](skills/academic-docx/scripts/export_pdf.py): Xuất PDF vector qua Microsoft Word COM có bảo vệ `resilience` và cờ `--verify-pdf`.
   - [audit_pdfs.py](skills/academic-docx/scripts/audit_pdfs.py) & [inspect_docx.py](skills/academic-docx/scripts/inspect_docx.py): Kiểm tra `/Author`, font CJK fallback, xuất PNG từng trang và soi cấu trúc XML của file mẫu.
   - `examples/` & `tests/`: Bộ ví dụ tham chiếu và bộ kiểm thử `unittest` tự động cho toàn bộ hệ sinh thái.

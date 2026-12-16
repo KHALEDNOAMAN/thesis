@@ -1,6 +1,6 @@
 # Cẩm nang Quy định Học thuật Bắt buộc Cấp sâu (`deep_regulations`)
 
-Tài liệu này quy định các tiêu chuẩn kỹ thuật và học thuật bắt buộc ở mức chi tiết cho toàn bộ 13 loại tài liệu trong `academic-docx-studio`, đóng vai trò nguồn quy chiếu song hành với tệp cấu hình máy [mandatory_rules.toml](mandatory_rules.toml) và bộ kiểm định tự động [../scripts/check_docx.py](../scripts/check_docx.py).
+Tài liệu này quy định các tiêu chuẩn kỹ thuật và học thuật bắt buộc ở mức chi tiết cho toàn bộ 13 loại tài liệu trong **Thesis**, đóng vai trò nguồn quy chiếu song hành với tệp cấu hình máy [mandatory_rules.toml](mandatory_rules.toml) và bộ kiểm định tự động [../scripts/check_docx.py](../scripts/check_docx.py).
 
 ---
 

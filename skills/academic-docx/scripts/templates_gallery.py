@@ -1,10 +1,10 @@
 """
-Thư viện 6 mẫu báo cáo học thuật chuẩn hóa (Blueprints Gallery) cho Thesis v2.0.
+Thư viện 6 mẫu báo cáo học thuật chuẩn hóa (Blueprints Gallery) cho Thesis.
 
 Tất cả mẫu đều:
 - 100% trung tính trường/khoa (TRƯỜNG ĐẠI HỌC ABC, KHOA XYZ) và không chứa PII (SV000001).
 - Tuân thủ đầy đủ 12 nhóm kiểm tra của check_docx.py --genre <tương_ứng> --strict với 0 lỗi.
-- Tích hợp thực tế hệ sinh thái v2.0: source_catalog.py, latex_omml.py, geometry_plots.py,
+- Tích hợp thực tế hệ sinh thái Thesis: source_catalog.py, latex_omml.py, geometry_plots.py,
   regression_engine.py và docx_helpers.py.
 
 CLI:
@@ -1355,7 +1355,7 @@ def generate_blueprint(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Thư viện sinh 6 mẫu báo cáo học thuật chuẩn Thesis v2.0 (vượt qua check_docx --strict)."
+        description="Thư viện sinh 6 mẫu báo cáo học thuật chuẩn Thesis (vượt qua check_docx --strict)."
     )
     parser.add_argument("--list", action="store_true", help="Liệt kê toàn bộ blueprint có sẵn.")
     parser.add_argument("--blueprint", default=None, help="Mã blueprint cần sinh (ví dụ: data_regression_report).")

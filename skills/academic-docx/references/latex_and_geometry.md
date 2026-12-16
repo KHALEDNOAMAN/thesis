@@ -1,6 +1,6 @@
 # Hướng dẫn LaTeX sang Word OMML & Động cơ Hình học 2D/3D
 
-Tài liệu này mô tả đầy đủ cách sử dụng hai mô-đun toán học và hình học nâng cao trong `academic-docx-studio`:
+Tài liệu này mô tả đầy đủ cách sử dụng hai mô-đun toán học và hình học nâng cao trong **Thesis**:
 
 - `scripts/latex_omml.py`: Trình biên dịch chuỗi LaTeX sang công thức Word nguyên bản (ECMA-376 OMML, font `Cambria Math`), có kiểm định cấu trúc XML tự động.
 - `scripts/geometry_plots.py`: Động cơ dựng hình Hình học Euclid/Giải tích 2D (`GeometryScene2D`), Hình học Không gian 3D tự phát hiện cạnh khuất nét đứt (`GeometryScene3D`), và bộ điều phối biên dịch TikZ có cơ chế dự phòng (`render_tikz_or_fallback`).

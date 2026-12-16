@@ -2,7 +2,7 @@
 # Dùng chung cho check_docx.py (cổng kiểm định tự động) và intake_confidence.py (nhận diện thể loại).
 # Toàn bộ quy định mang tính trung tính trường/khoa và tuân thủ chuẩn học thuật quốc tế (ISO 80000-2, APA 7, IEEE, PRISMA 2020).
 
-schema_version = "2.0.0"
+schema_version = "1.0.0"
 
 [global_invariants]
 # Chuẩn ký hiệu toán học ISO 80000-2:2019

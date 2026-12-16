@@ -1,8 +1,8 @@
-# Kho nguồn học thuật đã xác minh cho academic-docx-studio (Thesis v2.0)
+# Kho nguồn học thuật đã xác minh cho Thesis
 # Mọi ISBN-13/ISBN-10 không rỗng đều là mã xuất bản thật đã kiểm chứng chữ số kiểm tra toán học (mod-10 / mod-11).
 # Các giáo trình tiếng Việt hoặc văn bản chuẩn không có ISBN xác nhận được để isbn = "" và dùng số hiệu/DOI thật.
 
-schema_version = "2.0.0"
+schema_version = "1.0.0"
 
 # ==============================================================================
 # 1. LINEAR ALGEBRA (7 nguồn)

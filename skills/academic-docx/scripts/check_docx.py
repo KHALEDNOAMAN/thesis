@@ -1,5 +1,5 @@
 """
-Công cụ kiểm tra chất lượng tệp .docx trước khi xuất PDF (Pre-flight DOCX Auditor v2.0).
+Công cụ kiểm tra chất lượng tệp .docx trước khi xuất PDF (Pre-flight DOCX Auditor).
 
 12 nhóm kiểm tra tự động:
  1. eastAsia_and_cjk_fonts: Run văn bản thiếu w:eastAsia hoặc chứa font CJK fallback.
@@ -1133,7 +1133,7 @@ def main() -> None:
         total_issues_all += total
 
         genre_tag = f", genre={args.genre}" if args.genre else ""
-        print(f"\n=== CHECK DOCX v2: {p.name} (cliches_loaded={len(cliches)}{genre_tag}) ===")
+        print(f"\n=== CHECK DOCX: {p.name} (cliches_loaded={len(cliches)}{genre_tag}) ===")
         for cat, items in result.items():
             status = "OK" if not items else f"FOUND {len(items)}"
             print(f"  [{status}] {cat}")

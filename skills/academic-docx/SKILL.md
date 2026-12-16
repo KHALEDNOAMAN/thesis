@@ -1,9 +1,9 @@
 ---
 name: academic-docx
-description: Quy trình học thuật Thesis v2.0 bao phủ đầy đủ 13 loại tài liệu Word (`.docx`) và PDF: khóa luận tốt nghiệp, tiểu luận lý luận/xã hội, case study kinh tế/quản trị/luật, báo cáo NCKH (IMRaD), tổng quan tài liệu hệ thống (PRISMA), báo cáo phân tích dữ liệu và hồi quy, báo cáo đồ án phần mềm/web/CSDL, báo cáo thực hành/lab, bài giải toán/STEM, bài thi mạng máy tính, báo cáo thực tập, tài liệu phát tay đi kèm slide và phiếu trả lời tự luận theo mẫu của khoa/trường hoặc phiếu tối giản (`SV000001.docx`). Tích hợp chấm điểm tin cậy đầu vào và lọc MMR, bộ luật bắt buộc cấp máy (`mandatory_rules.toml`), biên dịch LaTeX sang OMML, vẽ hình học 2D/3D nét đứt, động cơ hồi quy có kiểm định chéo và dự phòng, kho 40+ nguồn kiểm chứng ISBN/DOI (APA 7/IEEE), 6 mẫu báo cáo sẵn dùng, kiểm tra 12 nhóm (`check_docx.py`) và xuất PDF kèm kiểm chứng chéo DOCX-PDF.
+description: Quy trình học thuật Thesis bao phủ đầy đủ 13 loại tài liệu Word (`.docx`) và PDF: khóa luận tốt nghiệp, tiểu luận lý luận/xã hội, case study kinh tế/quản trị/luật, báo cáo NCKH (IMRaD), tổng quan tài liệu hệ thống (PRISMA), báo cáo phân tích dữ liệu và hồi quy, báo cáo đồ án phần mềm/web/CSDL, báo cáo thực hành/lab, bài giải toán/STEM, bài thi mạng máy tính, báo cáo thực tập, tài liệu phát tay đi kèm slide và phiếu trả lời tự luận theo mẫu của khoa/trường hoặc phiếu tối giản (`SV000001.docx`). Tích hợp chấm điểm tin cậy đầu vào và lọc MMR, bộ luật bắt buộc cấp máy (`mandatory_rules.toml`), biên dịch LaTeX sang OMML, vẽ hình học 2D/3D nét đứt, động cơ hồi quy có kiểm định chéo và dự phòng, kho 40+ nguồn kiểm chứng ISBN/DOI (APA 7/IEEE), 6 mẫu báo cáo sẵn dùng, kiểm tra 12 nhóm (`check_docx.py`) và xuất PDF kèm kiểm chứng chéo DOCX-PDF.
 ---
 
-# Thesis v2.0 — Quy trình làm tiểu luận, báo cáo, phân tích dữ liệu & bài thi Word/PDF
+# Thesis — Quy trình làm tiểu luận, báo cáo, phân tích dữ liệu & bài thi Word/PDF
 
 Skill này chuẩn hóa toàn bộ quy trình 6 bước khép kín từ lúc tiếp nhận đề bài, chấm điểm tin cậy và lọc bằng chứng, định tuyến 13 loại tài liệu học thuật, kiểm chứng toán/hồi quy/nguồn trích dẫn, dựng `.docx` chuẩn hóa (LaTeX→OMML, hình học 2D/3D, chẩn đoán hồi quy, 6 mẫu báo cáo), kiểm định 12 nhóm bắt buộc đến khi xuất PDF an toàn và đối chiếu trực quan lần cuối.
 
@@ -64,8 +64,8 @@ Skill này chuẩn hóa toàn bộ quy trình 6 bước khép kín từ lúc ti�
 
 ## Bước 3 — Dựng tệp `.docx` chuẩn hóa, sạch vết AI & chạy cổng kiểm định 12 nhóm
 
-1. **Dùng thư viện dựng DOCX v2.0 & 6 mẫu báo cáo khởi tạo nhanh**:
-   - Thư viện bố cục tại [scripts/docx_helpers.py](scripts/docx_helpers.py): giữ nguyên toàn bộ hàm lõi (`set_page_margins`, `add_heading_numbered`, `add_toc_field`, `add_bullets`, `add_code_block`, `add_figure`, `add_table_from_rows`, `add_reference_list`) và bổ sung 3 hàm v2.0 (`add_latex_equation`, `add_prose_with_inline_latex`, `add_regression_report_block`).
+1. **Dùng thư viện dựng DOCX & 6 mẫu báo cáo khởi tạo nhanh**:
+   - Thư viện bố cục tại [scripts/docx_helpers.py](scripts/docx_helpers.py): giữ nguyên toàn bộ hàm lõi (`set_page_margins`, `add_heading_numbered`, `add_toc_field`, `add_bullets`, `add_code_block`, `add_figure`, `add_table_from_rows`, `add_reference_list`) và các hàm mở rộng (`add_latex_equation`, `add_prose_with_inline_latex`, `add_regression_report_block`).
    - Công thức Word Equation OMML cấp thấp và `sanitize_docx_package` tại [scripts/omml_builder.py](scripts/omml_builder.py).
    - Khởi tạo nhanh từ 6 mẫu chuẩn (`formal_report`, `essay`, `research_imrad`, `data_regression_report`, `lab_sheet`, `compact_exam`) bằng [scripts/templates_gallery.py](scripts/templates_gallery.py):
      ```powershell
