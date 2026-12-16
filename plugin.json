@@ -1,7 +1,7 @@
 {
-  "name": "academic-docx-studio",
-  "displayName": "Academic DOCX Studio",
-  "version": "1.1.0",
+  "name": "thesis",
+  "displayName": "Thesis",
+  "version": "1.2.0",
   "description": "Soạn thảo, kiểm chứng và xuất PDF chuẩn học thuật TDTU cho tiểu luận lý luận, báo cáo thực hành/lab, đồ án phần mềm, báo cáo thực tập, NCKH, bài giải toán/STEM, bài thi mạng và phiếu trả lời tự luận; tích hợp OMML, trích dẫn APA 7/IEEE, xóa vết AI và kiểm định .docx/.pdf tự động.",
   "logo": "assets/logo.svg",
   "author": "tanbaycu",

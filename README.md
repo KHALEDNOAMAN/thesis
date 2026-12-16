@@ -1,4 +1,4 @@
-# Academic DOCX Studio
+# Thesis
 
 Plugin tổng hợp quy trình, mẫu trình bày, kho hướng dẫn theo 9 loại bài học thuật, chuẩn trích dẫn APA 7 / IEEE, bộ kiểm tra tự động và các script Word/PDF chất lượng cao theo chuẩn Trường Đại học Tôn Đức Thắng (TDTU) và phiếu bài làm tối giản (`SV000001.docx`).
 

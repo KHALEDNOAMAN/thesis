@@ -1,4 +1,4 @@
-# Academic DOCX Studio — Quy tắc luôn bật cho tác vụ Word/PDF học thuật
+# Thesis — Quy tắc luôn bật cho tác vụ Word/PDF học thuật
 
 Khi xử lý tác vụ soạn thảo, chỉnh sửa, kiểm định hoặc xuất tệp `.docx` / `.pdf` học thuật:
 

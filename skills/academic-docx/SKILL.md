@@ -3,7 +3,7 @@ name: academic-docx
 description: Quy trình chuẩn soạn thảo, kiểm chứng kỹ thuật/toán, trích dẫn APA 7/IEEE, xóa vết AI, làm sạch metadata và xuất PDF cho mọi loại bài học thuật Word (`.docx`) và PDF: tiểu luận lý luận/xã hội, báo cáo thực hành/lab, báo cáo đồ án phần mềm/web/CSDL, báo cáo thực tập, báo cáo nghiên cứu/NCKH, bài giải toán/STEM, bài thi mạng máy tính, tài liệu đi kèm slide và phiếu trả lời tự luận theo mẫu Khoa CNTT TDTU hoặc phiếu tối giản (`SV000001.docx`). Dùng khi người dùng yêu cầu viết tiểu luận, làm báo cáo lab/đồ án/thực tập/NCKH, giải bài thi Word/PDF, chỉnh sửa file `.docx`, xuất PDF chuẩn, đối chiếu đề và rubric, hoặc rà soát đạo văn và dấu vết AI.
 ---
 
-# Academic DOCX Studio — Quy trình làm tiểu luận, báo cáo & bài thi Word/PDF chuyên sâu
+# Thesis — Quy trình làm tiểu luận, báo cáo & bài thi Word/PDF chuyên sâu
 
 Skill này chuẩn hóa toàn bộ quy trình 6 bước từ lúc tiếp nhận đề bài đến khi kiểm chứng trực quan PDF cuối cùng, bao phủ đầy đủ 9 loại tài liệu học thuật phổ biến, bảo đảm đúng mẫu, đúng kiến thức, đúng trích dẫn APA 7 / IEEE, đúng rubric và sạch vết AI lẫn metadata rác.
 
