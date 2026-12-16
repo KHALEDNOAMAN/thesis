@@ -276,6 +276,145 @@ class TestRegressionEngine(unittest.TestCase):
         for label_txt, is_inside in captured_checks:
             self.assertTrue(is_inside, msg=f"Nhãn ngoại lai {label_txt!r} bị tràn khỏi khung Residuals!")
 
+    def test_saturated_sample_safe_loocv_none_and_strict_json(self) -> None:
+        """Mẫu bão hòa (n=3, degree=2) phải đặt LOOCV=None, có cảnh báo và xuất JSON allow_nan=False."""
+        x = [1.0, 2.0, 3.0]
+        y = [2.0, 5.0, 10.0]
+        res = fit_regression(x, y, degree=2, enable_fallback=True)
+
+        self.assertEqual(res.df_resid, 0)
+        self.assertIsNone(res.cv_metrics["loocv_rmse"])
+        self.assertIsNone(res.cv_metrics["loocv_mae"])
+        self.assertIsNone(res.cv_metrics["q2"])
+        self.assertIsNone(res.cv_metrics["press"])
+        self.assertIsNone(res.cv_metrics["kfold_rmse_mean"])
+        self.assertTrue(any("bão hòa" in w.lower() for w in res.warnings))
+
+        # Xuất JSON nghiêm ngặt allow_nan=False phải thành công 100%
+        dumped = json.dumps(res.to_dict(), allow_nan=False, ensure_ascii=False)
+        parsed = json.loads(dumped)
+        self.assertIsNone(parsed["cv_metrics"]["loocv_rmse"])
+
+        # Dự báo và vẽ biểu đồ trên mẫu bão hòa vẫn chạy an toàn không crash
+        pred = res.predict(2.5)
+        self.assertAlmostEqual(pred["y_hat"], 7.25, places=6)
+        self.assertIsNone(pred["ci_low"])
+        self.assertIsNone(pred["pi_high"])
+        json.dumps(pred, allow_nan=False)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            png_path = os.path.join(tmpdir, "saturated.png")
+            out_png = plot_regression_diagnostics(res, png_path, dpi=120)
+            self.assertTrue(os.path.isfile(out_png))
+            self.assertGreater(os.path.getsize(out_png), 5_000)
+
+    def test_noiseless_large_scale_and_collinear_no_false_outlier_fallback(self) -> None:
+        """Dữ liệu khớp tuyệt đối ở thang đo 1e7 và đa cộng tuyến sạch không được báo giả Huber/RANSAC."""
+        # Trường hợp 1: Tuyến tính không nhiễu ở thang đo 1e7
+        x_big = np.linspace(1e7, 2e7, 12)
+        y_big = 2.5 * x_big - 1.0e6
+        res_big = fit_regression(x_big, y_big, degree=1, enable_fallback=True)
+
+        self.assertEqual(res_big.diagnostics["outlier_indices"], [])
+        self.assertTrue(all(v == 0.0 for v in res_big.diagnostics["studentized_residuals"]))
+        self.assertTrue(all(v == 0.0 for v in res_big.diagnostics["cooks_distance"]))
+        self.assertNotIn("huber", res_big.fallback_models)
+        self.assertNotIn("ransac", res_big.fallback_models)
+        json.dumps(res_big.to_dict(), allow_nan=False)
+
+        # Trường hợp 2: Đa cộng tuyến không nhiễu thang đo lớn -> vẫn kích hoạt Ridge, KHÔNG kích hoạt Huber/RANSAC
+        x1 = np.linspace(1e7, 1e7 + 14.0, 15)
+        x2 = 2.0 * x1 + np.linspace(0.0, 1e-4, 15)
+        X_col = np.column_stack([x1, x2])
+        y_col = 3.0 * x1 + 5.0
+        res_col = fit_regression(X_col, y_col, degree=1, feature_names=["x_1", "x_2"], enable_fallback=True)
+
+        self.assertEqual(res_col.diagnostics["outlier_indices"], [])
+        self.assertNotIn("huber", res_col.fallback_models)
+        self.assertNotIn("ransac", res_col.fallback_models)
+        self.assertIn("ridge", res_col.fallback_models)
+        self.assertTrue(res_col.fallback_models["ridge"]["available"])
+        json.dumps(res_col.to_dict(), allow_nan=False)
+
+    def test_extreme_leverage_masking_triggers_robust_fallback_and_refit_loocv(self) -> None:
+        """Điểm đòn bẩy cực đoan (h_ii -> 1) che khuất phần dư phải bị bắt và kích hoạt Huber/RANSAC."""
+        x = [0.0, 0.0, 0.0, 0.0, 100.0]
+        y = [1.0, 1.1, 0.9, 1.0, 500.0]
+        res = fit_regression(x, y, degree=1, enable_fallback=True)
+
+        self.assertIn(4, res.diagnostics["high_leverage_indices"])
+        self.assertTrue(any("đòn bẩy cực đoan" in w.lower() for w in res.warnings))
+        self.assertIn("huber", res.fallback_models)
+        self.assertTrue(res.fallback_models["huber"]["available"])
+        self.assertIn("ransac", res.fallback_models)
+        self.assertTrue(res.fallback_models["ransac"]["available"])
+
+        # n - 1 = 4 > p = 2 dù h_44 = 1 -> phải chuyển sang fit rời từng điểm cho LOOCV hữu hạn
+        self.assertEqual(res.cv_metrics["loocv_method"], "leave_one_out_refit")
+        self.assertIsNotNone(res.cv_metrics["loocv_rmse"])
+        self.assertTrue(np.isfinite(res.cv_metrics["loocv_rmse"]))
+        json.dumps(res.to_dict(), allow_nan=False)
+
+    def test_nan_policy_omit_and_raise_in_fit_regression(self) -> None:
+        """Kiểm tra nan_policy='raise' giữ tương thích ngược và nan_policy='omit' lọc dòng NaN/Inf an toàn."""
+        x_dirty = [1.0, 2.0, float("nan"), 4.0, 5.0, float("inf"), 7.0, 8.0]
+        y_dirty = [3.1, 5.0, 7.0, float("nan"), 11.1, 13.0, 15.0, 17.1]
+
+        # Mặc định nan_policy='raise' phải báo lỗi ValueError
+        with self.assertRaises(ValueError):
+            fit_regression(x_dirty, y_dirty, degree=1)
+
+        # Giá trị nan_policy không hợp lệ phải báo lỗi ValueError
+        with self.assertRaises(ValueError):
+            fit_regression(x_dirty, y_dirty, degree=1, nan_policy="ignore")
+
+        # Chế độ nan_policy='omit' lọc bỏ đúng 3 dòng bẩn (chỉ số 2, 3, 5), giữ lại 5 dòng sạch
+        res = fit_regression(x_dirty, y_dirty, degree=1, nan_policy="omit")
+        self.assertEqual(res.n, 5)
+        self.assertEqual(res.diagnostics["n_dropped_nonfinite"], 3)
+        self.assertTrue(any("nan_policy='omit'" in w for w in res.warnings))
+        self.assertAlmostEqual(res.coefficients[1], 2.0, delta=0.05)
+        json.dumps(res.to_dict(), allow_nan=False)
+
+        # Kiểm tra thêm dữ liệu 2D có dòng chứa -inf
+        X_2d = np.array([[1.0, 2.0], [2.0, 1.0], [3.0, -np.inf], [4.0, 3.0], [5.0, 6.0], [6.0, 5.0]])
+        y_2d = np.array([5.0, 4.0, 11.0, 10.0, 17.0, 16.0])
+        res_2d = fit_regression(X_2d, y_2d, degree=1, nan_policy="omit")
+        self.assertEqual(res_2d.n, 5)
+        self.assertEqual(res_2d.diagnostics["n_dropped_nonfinite"], 1)
+
+    def test_nan_policy_omit_and_raise_in_compare_regression_models(self) -> None:
+        """compare_regression_models hỗ trợ nan_policy='omit' và vẫn báo lỗi mặc định ở 'raise'."""
+        rng = np.random.default_rng(101)
+        x = np.linspace(-3.0, 3.0, 16)
+        y = 1.0 - 0.5 * x + 1.5 * (x ** 2) + rng.normal(0.0, 0.15, size=len(x))
+        x_dirty = x.copy()
+        y_dirty = y.copy()
+        x_dirty[2] = np.nan
+        y_dirty[9] = np.inf
+
+        with self.assertRaises(ValueError):
+            compare_regression_models(x_dirty, y_dirty, degrees=(1, 2, 3))
+
+        cmp_res = compare_regression_models(x_dirty, y_dirty, degrees=(1, 2, 3), nan_policy="omit")
+        self.assertEqual(cmp_res["n_dropped_nonfinite"], 2)
+        self.assertEqual(cmp_res["best_degree_by_loocv"], 2)
+        self.assertEqual(cmp_res["best_degree_by_bic"], 2)
+        self.assertEqual(cmp_res["models"][2].n, 14)
+        self.assertTrue(any("nan_policy='omit'" in w for w in cmp_res["overfitting_warnings"]))
+
+    def test_to_dict_recursive_json_finite_across_edge_regimes(self) -> None:
+        """Mọi chế độ biên (khớp tuyệt đối f_stat=inf, bão hòa, đòn bẩy cao, NaN omit) đều JSON-finite."""
+        regimes = [
+            fit_regression([1, 2, 3, 4, 5], [2, 4, 6, 8, 10], degree=1),
+            fit_regression([1, 2, 3], [1, 4, 9], degree=2),
+            fit_regression([0, 0, 0, 0, 100], [1, 1.1, 0.9, 1, 500], degree=1),
+            fit_regression([1, float("nan"), 2, 3, 4, 5], [2.1, 4.0, 3.9, 6.2, 8.1, 10.0], nan_policy="omit"),
+        ]
+        for res in regimes:
+            serialized = json.dumps(res.to_dict(), allow_nan=False, ensure_ascii=False)
+            self.assertIsInstance(json.loads(serialized), dict)
+
 
 class TestResilienceAndCrossVerifier(unittest.TestCase):
     """Kiểm thử cơ chế thử lại, thao tác nguyên tử DOCX, Word COM và CrossVerifier."""

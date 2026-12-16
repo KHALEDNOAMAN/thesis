@@ -496,10 +496,29 @@ class TestDocsPackagingAndExportCli(unittest.TestCase):
     def test_plugin_json_v2_valid_and_neutral(self) -> None:
         raw = (PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8")
         data = json.loads(raw)
-        self.assertEqual(data["version"], "1.0.0")
+        self.assertRegex(data["version"], r"^\d+\.\d+\.\d+$")
         self.assertEqual(len(data["suggestedPrompts"]), 3)
+        version_tag_re = re.compile(r"\bv\d+\.\d+(?:\.\d+)?\b", re.IGNORECASE)
+        self.assertIsNone(
+            version_tag_re.search(data["description"]),
+            f"plugin.json description không được chứa nhãn phiên bản thừa: {data['description']!r}",
+        )
+        for prompt in data["suggestedPrompts"]:
+            self.assertIsNone(
+                version_tag_re.search(prompt),
+                f"suggestedPrompts không được chứa nhãn phiên bản thừa: {prompt!r}",
+            )
         for tok in FORBIDDEN_UNI_TOKENS:
             self.assertNotIn(tok.lower(), raw.lower(), f"plugin.json chứa chuỗi bị cấm: {tok}")
+
+    def test_gitignore_excludes_eval_run_dirs(self) -> None:
+        gitignore_lines = {
+            line.strip()
+            for line in (PLUGIN_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        }
+        self.assertIn("eval_runs/", gitignore_lines)
+        self.assertIn("thesis-eval-runs/", gitignore_lines)
 
     def test_export_pdf_cli_supports_verify_pdf_flag(self) -> None:
         proc = subprocess.run(
@@ -515,8 +534,13 @@ class TestDocsPackagingAndExportCli(unittest.TestCase):
 
     def test_all_relative_links_in_skill_and_readme_exist(self) -> None:
         md_link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+        version_tag_re = re.compile(r"\bv\d+\.\d+(?:\.\d+)?\b", re.IGNORECASE)
         for doc_path in (SKILL_DIR / "SKILL.md", PLUGIN_ROOT / "README.md"):
             text = doc_path.read_text(encoding="utf-8")
+            self.assertIsNone(
+                version_tag_re.search(text),
+                f"{doc_path.name} không được chứa nhãn phiên bản thừa",
+            )
             for tok in FORBIDDEN_UNI_TOKENS:
                 self.assertNotIn(tok.lower(), text.lower(), f"{doc_path.name} chứa chuỗi bị cấm: {tok}")
             for target in md_link_re.findall(text):

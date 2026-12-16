@@ -102,6 +102,7 @@ Skill này chuẩn hóa toàn bộ quy trình 6 bước khép kín từ lúc ti�
    Xác nhận: `BAD TOKENS: []`, `CJK FALLBACK FONTS: []`, `/Author` khớp tên sinh viên, đủ Mục lục và Danh mục hình/bảng.
 2. Mở xem trực tiếp bằng `read_file` các trang PNG trọng yếu: trang bìa, Tóm tắt, Mục lục, Danh mục hình/bảng, trang mở đầu Chương 1, các bảng biểu, công thức OMML, biểu đồ hồi quy/hình học, khung code và trang Tài liệu tham khảo.
 3. *(Khuyến nghị cho báo cáo/tiểu luận cuối kỳ)* Kiểm định đạo văn và nghi vấn AI bằng công cụ nội bộ nếu có (`Overall AI < 22`, `Prose-Only AI < 25`, `PDF Forensic <= 10`).
+4. **Kiểm định hồi quy đa tầng & theo dõi độ ổn định hệ thống (Evaluation Lab)**: khi cần kiểm tra độ ổn định đa lần thử, kiểm thử 8 chế độ stress hồi quy hoặc so sánh thoái lui với baseline, đọc hướng dẫn tại [references/evaluation_lab.md](references/evaluation_lab.md), chạy CLI benchmark bằng [scripts/eval_lab/cli.py](scripts/eval_lab/cli.py) hoặc mở giao diện Workbench 4 tab qua [scripts/eval_lab/server.py](scripts/eval_lab/server.py) (`http://127.0.0.1:8788`).
 
 ## Bước 6 — Đối chiếu chéo Rubric lần cuối & bàn giao
 

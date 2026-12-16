@@ -304,36 +304,80 @@ def _compute_breusch_pagan(X: np.ndarray, residuals: np.ndarray) -> tuple[float,
     return lm_stat, p_val
 
 
+def _sanitize_json_value(obj: Any) -> Any:
+    """Làm sạch đệ quy mọi giá trị NaN/Inf sang None để json.dumps(..., allow_nan=False) luôn an toàn."""
+    if isinstance(obj, (bool, np.bool_)):
+        return bool(obj)
+    if isinstance(obj, (int, np.integer)):
+        return int(obj)
+    if isinstance(obj, (float, np.floating)):
+        fval = float(obj)
+        return fval if math.isfinite(fval) else None
+    if isinstance(obj, dict):
+        return {str(k): _sanitize_json_value(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_json_value(v) for v in obj]
+    if isinstance(obj, np.ndarray):
+        return _sanitize_json_value(obj.tolist())
+    return obj
+
+
 def _compute_cv_metrics(
     X: np.ndarray,
     y_arr: np.ndarray,
     residuals: np.ndarray,
     leverage: np.ndarray,
     sst: float,
+    df_resid: int,
 ) -> dict[str, Any]:
-    """Tính LOOCV chính xác bằng ma trận Hat và K-Fold CV ổn định."""
+    """Tính LOOCV (ma trận Hat hoặc fit rời từng điểm khi h_ii gần 1) và K-Fold CV không sinh NaN/Inf."""
     n, p = X.shape
 
-    # 1. LOOCV công thức đóng: e_{i,(-i)} = e_i / (1 - h_ii)
+    # 1. LOOCV: ưu tiên công thức đóng ma trận Hat khi đủ bậc tự do và mọi 1 - h_ii > 1e-10;
+    #    nếu có điểm đòn bẩy xấp xỉ 1 nhưng n - 1 > p thì chuyển sang fit rời từng điểm.
     one_minus_h = 1.0 - leverage
-    valid_loo = one_minus_h > 1e-12
-    if np.all(valid_loo):
+    press: float | None = None
+    loocv_rmse: float | None = None
+    loocv_mae: float | None = None
+    q2: float | None = None
+    loocv_method = "unavailable"
+
+    if df_resid > 0 and np.all(one_minus_h > 1e-10):
         e_loo = residuals / one_minus_h
-        press = float(np.sum(e_loo ** 2))
-        loocv_rmse = float(np.sqrt(press / n))
-        loocv_mae = float(np.mean(np.abs(e_loo)))
-        q2 = float(1.0 - press / sst) if sst > 1e-15 else (1.0 if press <= 1e-15 else 0.0)
-    elif np.any(valid_loo):
-        e_loo = residuals[valid_loo] / one_minus_h[valid_loo]
-        press = float(np.sum(e_loo ** 2))
-        loocv_rmse = float(np.sqrt(press / int(np.sum(valid_loo))))
-        loocv_mae = float(np.mean(np.abs(e_loo)))
-        q2 = float(1.0 - press / sst) if sst > 1e-15 else 0.0
-    else:
-        press = float("nan")
-        loocv_rmse = float("nan")
-        loocv_mae = float("nan")
-        q2 = float("nan")
+        if np.all(np.isfinite(e_loo)):
+            press_v = float(np.sum(e_loo ** 2))
+            rmse_v = float(np.sqrt(press_v / n))
+            mae_v = float(np.mean(np.abs(e_loo)))
+            q2_v = float(1.0 - press_v / sst) if sst > 1e-15 else (1.0 if press_v <= 1e-15 else 0.0)
+            if all(math.isfinite(v) for v in (press_v, rmse_v, mae_v, q2_v)):
+                press, loocv_rmse, loocv_mae, q2 = press_v, rmse_v, mae_v, q2_v
+                loocv_method = "hat_matrix"
+    elif n - 1 > p:
+        # Có điểm 1 - h_ii <= 1e-10 nhưng mẫu còn đủ điểm (n - 1 > p): fit rời từng điểm độc lập
+        e_loo_refit = np.zeros(n, dtype=float)
+        refit_ok = True
+        for i in range(n):
+            mask = np.ones(n, dtype=bool)
+            mask[i] = False
+            try:
+                beta_loo, _, _, _ = linalg.lstsq(X[mask], y_arr[mask])
+                pred_i = float(X[i] @ beta_loo)
+                err_i = float(y_arr[i] - pred_i)
+                if not math.isfinite(err_i):
+                    refit_ok = False
+                    break
+                e_loo_refit[i] = err_i
+            except Exception:
+                refit_ok = False
+                break
+        if refit_ok:
+            press_v = float(np.sum(e_loo_refit ** 2))
+            rmse_v = float(np.sqrt(press_v / n))
+            mae_v = float(np.mean(np.abs(e_loo_refit)))
+            q2_v = float(1.0 - press_v / sst) if sst > 1e-15 else (1.0 if press_v <= 1e-15 else 0.0)
+            if all(math.isfinite(v) for v in (press_v, rmse_v, mae_v, q2_v)):
+                press, loocv_rmse, loocv_mae, q2 = press_v, rmse_v, mae_v, q2_v
+                loocv_method = "leave_one_out_refit"
 
     # 2. K-Fold CV: đảm bảo mỗi tập huấn luyện có ít nhất p điểm để ước lượng đủ hạng
     k_folds = 0
@@ -344,6 +388,11 @@ def _compute_cv_metrics(
             break
     if k_folds == 0 and n > p:
         k_folds = n
+
+    kfold_rmse_mean: float | None = None
+    kfold_rmse_std: float | None = None
+    kfold_mae_mean: float | None = None
+    kfold_r2_mean: float | None = None
 
     if k_folds >= 2:
         kf = KFold(n_splits=k_folds, shuffle=True, random_state=42)
@@ -372,17 +421,13 @@ def _compute_cv_metrics(
         else:
             oof_sse = float(np.sum((y_arr - oof_pred) ** 2))
             kfold_r2_mean = float(1.0 - oof_sse / sst) if sst > 1e-15 else 1.0
-    else:
-        kfold_rmse_mean = float("nan")
-        kfold_rmse_std = float("nan")
-        kfold_mae_mean = float("nan")
-        kfold_r2_mean = float("nan")
 
     return {
         "press": press,
         "loocv_rmse": loocv_rmse,
         "loocv_mae": loocv_mae,
         "q2": q2,
+        "loocv_method": loocv_method,
         "k_folds": int(k_folds),
         "kfold_rmse_mean": kfold_rmse_mean,
         "kfold_rmse_std": kfold_rmse_std,
@@ -531,8 +576,8 @@ class RegressionResult:
     _x_max: list[float] = field(default_factory=list, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
-        """Chuyển kết quả hồi quy sang từ điển chuẩn hóa JSON-serializable."""
-        return {
+        """Chuyển kết quả hồi quy sang từ điển sạch chuẩn JSON (không chứa NaN/Inf)."""
+        raw_payload = {
             "degree": self.degree,
             "feature_names": list(self.feature_names),
             "n": self.n,
@@ -567,6 +612,7 @@ class RegressionResult:
             "fallback_models": dict(self.fallback_models),
             "warnings": list(self.warnings),
         }
+        return _sanitize_json_value(raw_payload)
 
     def predict(self, x_new: Any, alpha: float = 0.05) -> dict[str, Any]:
         """Dự báo giá trị trung bình, khoảng tin cậy (CI), khoảng dự báo (PI) và phát hiện ngoại suy.
@@ -622,11 +668,19 @@ class RegressionResult:
         se_mean = np.sqrt(np.maximum(self._mse * h0, 0.0))
         se_pred = np.sqrt(np.maximum(self._mse * (1.0 + h0), 0.0))
 
-        t_crit = float(stats.t.ppf(1.0 - alpha / 2.0, df=self.df_resid)) if self.df_resid > 0 else float("nan")
-        ci_low = y_hat_0 - t_crit * se_mean
-        ci_high = y_hat_0 + t_crit * se_mean
-        pi_low = y_hat_0 - t_crit * se_pred
-        pi_high = y_hat_0 + t_crit * se_pred
+        has_df = self.df_resid > 0
+        if has_df:
+            t_crit = float(stats.t.ppf(1.0 - alpha / 2.0, df=self.df_resid))
+            ci_low = [float(v) for v in (y_hat_0 - t_crit * se_mean)]
+            ci_high = [float(v) for v in (y_hat_0 + t_crit * se_mean)]
+            pi_low = [float(v) for v in (y_hat_0 - t_crit * se_pred)]
+            pi_high = [float(v) for v in (y_hat_0 + t_crit * se_pred)]
+        else:
+            # Khi mô hình bão hòa bậc tự do (df_resid <= 0), không có giá trị tới hạn t hữu hạn
+            ci_low = [None] * len(y_hat_0)
+            ci_high = [None] * len(y_hat_0)
+            pi_low = [None] * len(y_hat_0)
+            pi_high = [None] * len(y_hat_0)
 
         # Phát hiện ngoại suy: nằm ngoài [min(x), max(x)] theo bất kỳ chiều nào hoặc h_0 > 2p/n
         x_min = np.asarray(self._x_min, dtype=float)
@@ -640,10 +694,10 @@ class RegressionResult:
                 "y_hat": float(y_hat_0[0]),
                 "se_mean": float(se_mean[0]),
                 "se_pred": float(se_pred[0]),
-                "ci_low": float(ci_low[0]),
-                "ci_high": float(ci_high[0]),
-                "pi_low": float(pi_low[0]),
-                "pi_high": float(pi_high[0]),
+                "ci_low": ci_low[0],
+                "ci_high": ci_high[0],
+                "pi_low": pi_low[0],
+                "pi_high": pi_high[0],
                 "leverage": float(h0[0]),
                 "is_extrapolation": bool(is_extrap[0]),
             }
@@ -652,10 +706,10 @@ class RegressionResult:
             "y_hat": [float(v) for v in y_hat_0],
             "se_mean": [float(v) for v in se_mean],
             "se_pred": [float(v) for v in se_pred],
-            "ci_low": [float(v) for v in ci_low],
-            "ci_high": [float(v) for v in ci_high],
-            "pi_low": [float(v) for v in pi_low],
-            "pi_high": [float(v) for v in pi_high],
+            "ci_low": ci_low,
+            "ci_high": ci_high,
+            "pi_low": pi_low,
+            "pi_high": pi_high,
             "leverage": [float(v) for v in h0],
             "is_extrapolation": [bool(v) for v in is_extrap],
         }
@@ -668,12 +722,21 @@ def fit_regression(
     feature_names: list[str] | None = None,
     alpha: float = 0.05,
     enable_fallback: bool = True,
+    nan_policy: str = "raise",
 ) -> RegressionResult:
-    """Khớp mô hình hồi quy OLS (đơn, đa thức bậc `degree` hoặc đa biến) kèm chẩn đoán đầy đủ."""
+    """Khớp mô hình hồi quy OLS (đơn, đa thức bậc `degree` hoặc đa biến) kèm chẩn đoán đầy đủ.
+
+    Tham số `nan_policy`:
+    - `"raise"` (mặc định): báo lỗi `ValueError` ngay khi `x` hoặc `y` chứa `NaN`/`Inf`.
+    - `"omit"`: tự động loại bỏ các dòng có `NaN`/`Inf`, ghi `n_dropped_nonfinite` vào
+      `diagnostics` và thêm cảnh báo tiếng Việt vào `warnings`.
+    """
     if degree < 1 or not isinstance(degree, int):
         raise ValueError("Bậc đa thức `degree` phải là số nguyên >= 1.")
     if not (0.0 < alpha < 1.0):
         raise ValueError("Mức ý nghĩa `alpha` phải nằm trong khoảng (0, 1).")
+    if nan_policy not in ("raise", "omit"):
+        raise ValueError(f"nan_policy không hợp lệ: {nan_policy!r} (chỉ hỗ trợ 'raise' hoặc 'omit').")
 
     y_list_orig = list(y) if not isinstance(y, np.ndarray) else y.ravel().tolist()
     y_arr = np.asarray(y, dtype=float).ravel()
@@ -703,17 +766,30 @@ def fit_regression(
     else:
         raise ValueError(f"Biến độc lập x phải có 1 hoặc 2 chiều, nhận ndim={x_arr.ndim}.")
 
-    n = int(y_arr.shape[0])
-    if x_mat_raw.shape[0] != n:
-        raise ValueError(f"Số quan sát không khớp: x có {x_mat_raw.shape[0]} dòng, y có {n} giá trị.")
-    if np.any(~np.isfinite(x_mat_raw)) or np.any(~np.isfinite(y_arr)):
-        raise ValueError("Dữ liệu đầu vào x hoặc y chứa giá trị NaN hoặc vô cực.")
+    n_input = int(y_arr.shape[0])
+    if x_mat_raw.shape[0] != n_input:
+        raise ValueError(f"Số quan sát không khớp: x có {x_mat_raw.shape[0]} dòng, y có {n_input} giá trị.")
 
+    valid_row_mask = np.all(np.isfinite(x_mat_raw), axis=1) & np.isfinite(y_arr)
+    n_dropped_nonfinite = int(np.sum(~valid_row_mask))
+    if n_dropped_nonfinite > 0:
+        if nan_policy == "raise":
+            raise ValueError("Dữ liệu đầu vào x hoặc y chứa giá trị NaN hoặc vô cực.")
+        x_mat_raw = x_mat_raw[valid_row_mask]
+        y_arr = y_arr[valid_row_mask]
+        x_list_orig = [val for val, keep in zip(x_list_orig, valid_row_mask) if keep]
+        y_list_orig = [val for val, keep in zip(y_list_orig, valid_row_mask) if keep]
+        x_raw_out = [val for val, keep in zip(x_raw_out, valid_row_mask) if keep]
+
+    n = int(y_arr.shape[0])
     # Chuẩn hóa tên đặc trưng tương ứng với các cột của ma trận thiết kế X
     X = _build_design_matrix(x_mat_raw, degree, n_raw_features)
     _, p = X.shape
     if n < p:
-        raise ValueError(f"Số quan sát n={n} nhỏ hơn số tham số cần ước lượng p={p}.")
+        raise ValueError(
+            f"Số quan sát hợp lệ n={n} nhỏ hơn số tham số cần ước lượng p={p}"
+            + (f" (sau khi loại bỏ {n_dropped_nonfinite} dòng NaN/Inf)." if n_dropped_nonfinite > 0 else ".")
+        )
 
     if feature_names is None:
         if n_raw_features == 1:
@@ -822,48 +898,72 @@ def fit_regression(
         f"RMSE = {rmse:.3f}"
     )
 
-    # Chẩn đoán phần dư, đòn bẩy, ngoại lai & đa cộng tuyến
-    if n >= 3 and float(np.ptp(residuals)) > 1e-15:
-        sh_stat, sh_p = stats.shapiro(residuals)
-        shapiro_stat, shapiro_p = float(sh_stat), float(sh_p)
-    else:
-        shapiro_stat, shapiro_p = 1.0, 1.0
-
-    if sse > 1e-30 and n >= 2:
-        durbin_watson = float(np.sum(np.diff(residuals) ** 2) / sse)
-    else:
-        durbin_watson = 2.0
-
-    bp_lm, bp_p = _compute_breusch_pagan(X, residuals)
-
-    # Phần dư chuẩn hóa ngoài (externally studentized residuals) nhạy với ngoại lai trên mẫu nhỏ
+    # Nhận diện khớp chính xác số học (dữ liệu không nhiễu, kể cả ở thang đo 1e7)
+    # để tránh nhiễu làm tròn float kích hoạt nhầm chẩn đoán ngoại lai và Huber/RANSAC.
+    y_std = float(np.std(y_arr))
     s_resid = math.sqrt(mse) if mse > 0.0 else 0.0
+    is_exact_fit = (sse <= 1e-20 * max(1.0, sst)) or (s_resid <= 1e-11 * max(1.0, y_std))
+
+    # Chẩn đoán phần dư, đòn bẩy, ngoại lai & đa cộng tuyến
+    if is_exact_fit:
+        shapiro_stat, shapiro_p = 1.0, 1.0
+        durbin_watson = 2.0
+        bp_lm, bp_p = 0.0, 1.0
+    else:
+        if n >= 3 and float(np.ptp(residuals)) > 1e-15:
+            sh_stat, sh_p = stats.shapiro(residuals)
+            shapiro_stat, shapiro_p = float(sh_stat), float(sh_p)
+        else:
+            shapiro_stat, shapiro_p = 1.0, 1.0
+
+        if sse > 1e-30 and n >= 2:
+            durbin_watson = float(np.sum(np.diff(residuals) ** 2) / sse)
+        else:
+            durbin_watson = 2.0
+
+        bp_lm, bp_p = _compute_breusch_pagan(X, residuals)
+
+    # Phần dư chuẩn hóa ngoài (externally studentized residuals) & khoảng cách Cook
     stud_res = np.zeros(n, dtype=float)
     cooks_d = np.zeros(n, dtype=float)
-    for i in range(n):
-        omh = 1.0 - float(leverage[i])
-        if s_resid <= 1e-15 or omh <= 1e-12:
-            stud_res[i] = 0.0
-            cooks_d[i] = 0.0
-            continue
-        r_int = float(residuals[i]) / (s_resid * math.sqrt(omh))
-        cooks_d[i] = (r_int ** 2 / p) * (float(leverage[i]) / omh)
-        if df_resid > 1:
-            denom = df_resid - r_int ** 2
-            if denom > 1e-12:
-                stud_res[i] = r_int * math.sqrt((df_resid - 1.0) / denom)
+    if not is_exact_fit:
+        for i in range(n):
+            omh = 1.0 - float(leverage[i])
+            if s_resid <= 1e-15 or omh <= 1e-12:
+                stud_res[i] = 0.0
+                cooks_d[i] = 0.0
+                continue
+            r_int = float(residuals[i]) / (s_resid * math.sqrt(omh))
+            cooks_d[i] = (r_int ** 2 / p) * (float(leverage[i]) / omh)
+            if df_resid > 1:
+                denom = df_resid - r_int ** 2
+                if denom > 1e-12:
+                    stud_res[i] = r_int * math.sqrt((df_resid - 1.0) / denom)
+                else:
+                    stud_res[i] = math.copysign(1e6, r_int)
             else:
-                stud_res[i] = math.copysign(1e6, r_int)
-        else:
-            stud_res[i] = r_int
+                stud_res[i] = r_int
 
     cooks_threshold = 4.0 / n
     max_cooks_d = float(np.max(cooks_d)) if n > 0 else 0.0
-    outlier_indices = [
-        int(i)
-        for i in range(n)
-        if (cooks_d[i] > cooks_threshold) or (abs(stud_res[i]) > 3.0)
-    ]
+    outlier_indices = (
+        []
+        if is_exact_fit
+        else [
+            int(i)
+            for i in range(n)
+            if (cooks_d[i] > cooks_threshold) or (abs(stud_res[i]) > 3.0)
+        ]
+    )
+
+    # Phát hiện điểm đòn bẩy cực đoan che khuất phần dư (Leverage Masking):
+    # Do h_ii luôn <= 1.0, trần 0.95 bảo đảm vẫn bắt đúng điểm h_ii -> 1 trên mẫu nhỏ (n=5, p=2).
+    if n >= 5 and df_resid > 0:
+        high_lev_threshold = min(0.95, max(0.85, 3.0 * p / n))
+        high_leverage_indices = [int(i) for i in range(n) if float(leverage[i]) > high_lev_threshold]
+    else:
+        high_lev_threshold = 0.85
+        high_leverage_indices = []
 
     vif_map, max_vif = _compute_vif(X, names)
 
@@ -874,6 +974,7 @@ def fit_regression(
         "breusch_pagan_lm": bp_lm,
         "breusch_pagan_p": bp_p,
         "leverage": [float(v) for v in leverage],
+        "high_leverage_indices": high_leverage_indices,
         "studentized_residuals": [float(v) for v in stud_res],
         "cooks_distance": [float(v) for v in cooks_d],
         "max_cooks_d": max_cooks_d,
@@ -881,10 +982,11 @@ def fit_regression(
         "vif": vif_map,
         "max_vif": max_vif,
         "condition_number": condition_number,
+        "n_dropped_nonfinite": n_dropped_nonfinite,
     }
 
-    # Kiểm định chéo (LOOCV chính xác qua ma trận Hat + K-Fold CV)
-    cv_metrics = _compute_cv_metrics(X, y_arr, residuals, leverage, sst)
+    # Kiểm định chéo (LOOCV chính xác qua ma trận Hat / fit rời an toàn + K-Fold CV)
+    cv_metrics = _compute_cv_metrics(X, y_arr, residuals, leverage, sst, df_resid)
 
     # Xuất các bước giải tích phân số chính xác (khi n <= 30 và p <= 5)
     exact_latex_steps = _compute_exact_latex_steps(
@@ -899,8 +1001,20 @@ def fit_regression(
     # Cảnh báo vi phạm giả định và kích hoạt mô hình dự phòng tự động
     warnings_list: list[str] = []
     has_outliers = bool(outlier_indices)
+    has_real_noise = sse > 1e-18 * max(1.0, sst)
+    has_leverage_masking = bool(high_leverage_indices) and has_real_noise
     has_multicollinearity = (max_vif > 10.0) or (condition_number > 1e8)
 
+    if n_dropped_nonfinite > 0:
+        warnings_list.append(
+            f"Đã loại bỏ {n_dropped_nonfinite} quan sát chứa NaN/Inf theo nan_policy='omit' "
+            f"(còn lại n = {n} quan sát hợp lệ)."
+        )
+    if df_resid <= 0 or cv_metrics["loocv_rmse"] is None:
+        warnings_list.append(
+            f"Mô hình bão hòa bậc tự do (n = {n}, p = {p}, df_resid = {df_resid}): "
+            "không đủ bậc tự do để tính sai số chuẩn, kiểm định t/F hay kiểm định chéo LOOCV."
+        )
     if has_outliers:
         max_abs_stud = float(np.max(np.abs(stud_res))) if n > 0 else 0.0
         warnings_list.append(
@@ -908,6 +1022,16 @@ def fit_regression(
             f"(max Cook's D = {max_cooks_d:.3f} > ngưỡng 4/n = {cooks_threshold:.3f}, "
             f"max |r_stud| = {max_abs_stud:.2f})."
             + (" Đã tự động kích hoạt mô hình dự phòng Huber và RANSAC." if enable_fallback else "")
+        )
+    if has_leverage_masking:
+        warnings_list.append(
+            f"Phát hiện {len(high_leverage_indices)} điểm đòn bẩy cực đoan che khuất phần dư tại chỉ số "
+            f"{high_leverage_indices} (h_ii > {high_lev_threshold:.2f} khi dữ liệu có nhiễu thực)."
+            + (
+                " Đã tự động kích hoạt mô hình dự phòng Huber và RANSAC để đối chứng bền vững."
+                if enable_fallback
+                else ""
+            )
         )
     if has_multicollinearity:
         cond_str = f"{condition_number:.2e}" if math.isfinite(condition_number) else "inf"
@@ -931,12 +1055,13 @@ def fit_regression(
         )
 
     fallback_models: dict[str, Any] = {}
-    if enable_fallback and (has_outliers or has_multicollinearity):
+    trigger_robust = has_outliers or has_leverage_masking
+    if enable_fallback and (trigger_robust or has_multicollinearity):
         fallback_models = _fit_fallback_models(
             X=X,
             y_arr=y_arr,
             sst=sst,
-            has_outliers=has_outliers,
+            has_outliers=trigger_robust,
             has_multicollinearity=has_multicollinearity,
         )
 
@@ -986,16 +1111,35 @@ def compare_regression_models(
     x: Any,
     y: Any,
     degrees: tuple[int, ...] = (1, 2, 3),
+    nan_policy: str = "raise",
 ) -> dict[str, Any]:
     """Khớp và so sánh nhiều bậc mô hình đa thức bằng AIC, BIC, LOOCV RMSE, Q^2 và K-Fold CV."""
     if not degrees:
         raise ValueError("Danh sách `degrees` không được rỗng.")
+    if nan_policy not in ("raise", "omit"):
+        raise ValueError(f"nan_policy không hợp lệ: {nan_policy!r} (chỉ hỗ trợ 'raise' hoặc 'omit').")
 
     y_arr = np.asarray(y, dtype=float).ravel()
-    n = len(y_arr)
+    x_arr = np.asarray(x, dtype=float)
+    x_mat_check = x_arr.reshape(-1, 1) if x_arr.ndim == 1 else x_arr
+    if x_mat_check.shape[0] != y_arr.shape[0]:
+        raise ValueError(
+            f"Số quan sát không khớp: x có {x_mat_check.shape[0]} dòng, y có {y_arr.shape[0]} giá trị."
+        )
+    valid_mask = np.all(np.isfinite(x_mat_check), axis=1) & np.isfinite(y_arr)
+    n_dropped = int(np.sum(~valid_mask))
+    if n_dropped > 0 and nan_policy == "raise":
+        raise ValueError("Dữ liệu đầu vào x hoặc y chứa giá trị NaN hoặc vô cực.")
+
+    n = int(np.sum(valid_mask)) if nan_policy == "omit" else len(y_arr)
     comparison_table: list[dict[str, Any]] = []
     models: dict[int, RegressionResult] = {}
     overfitting_warnings: list[str] = []
+
+    if n_dropped > 0 and nan_policy == "omit":
+        overfitting_warnings.append(
+            f"Đã loại bỏ {n_dropped} quan sát chứa NaN/Inf theo nan_policy='omit' trước khi so sánh bậc mô hình (còn n = {n})."
+        )
 
     for deg in sorted(set(int(d) for d in degrees)):
         if deg < 1:
@@ -1006,7 +1150,7 @@ def compare_regression_models(
             )
             continue
 
-        res = fit_regression(x, y, degree=deg, enable_fallback=True)
+        res = fit_regression(x, y, degree=deg, enable_fallback=True, nan_policy=nan_policy)
         models[deg] = res
         comparison_table.append(
             {
@@ -1027,7 +1171,11 @@ def compare_regression_models(
     if not comparison_table:
         raise ValueError("Không có bậc đa thức nào khả thi với số lượng quan sát hiện tại.")
 
-    finite_loocv = [row for row in comparison_table if math.isfinite(row["loocv_rmse"])]
+    finite_loocv = [
+        row
+        for row in comparison_table
+        if row["loocv_rmse"] is not None and math.isfinite(row["loocv_rmse"])
+    ]
     best_by_loocv = (
         min(finite_loocv, key=lambda r: r["loocv_rmse"])["degree"]
         if finite_loocv
@@ -1044,18 +1192,27 @@ def compare_regression_models(
         deg = row["degree"]
         loocv_r = row["loocv_rmse"]
         q2_val = row["q2"]
-        if math.isfinite(q2_val) and q2_val < 0.0:
+        loocv_ok = loocv_r is not None and math.isfinite(loocv_r)
+        q2_ok = q2_val is not None and math.isfinite(q2_val)
+
+        if q2_ok and q2_val < 0.0:
             overfitting_warnings.append(
                 f"Mô hình bậc {deg} có Q^2 = {q2_val:.3f} < 0: khả năng dự báo ngoài mẫu kém hơn giá trị trung bình (quá khớp nghiêm trọng)."
             )
-        elif idx > 0 and math.isfinite(loocv_r):
+        elif idx > 0 and loocv_ok:
             prev = comparison_table[idx - 1]
-            if row["r2"] > prev["r2"] and loocv_r > prev["loocv_rmse"] * 1.15:
+            prev_loocv = prev["loocv_rmse"]
+            if (
+                prev_loocv is not None
+                and math.isfinite(prev_loocv)
+                and row["r2"] > prev["r2"]
+                and loocv_r > prev_loocv * 1.15
+            ):
                 overfitting_warnings.append(
                     f"Mô hình bậc {deg} tăng R^2 huấn luyện (từ {prev['r2']:.3f} lên {row['r2']:.3f}) "
-                    f"nhưng LOOCV RMSE xấu đi (từ {prev['loocv_rmse']:.3f} lên {loocv_r:.3f}), cảnh báo quá khớp."
+                    f"nhưng LOOCV RMSE xấu đi (từ {prev_loocv:.3f} lên {loocv_r:.3f}), cảnh báo quá khớp."
                 )
-        if row["degree"] > best_by_loocv and math.isfinite(loocv_r) and best_loocv_val > 0:
+        if row["degree"] > best_by_loocv and loocv_ok and q2_ok and best_loocv_val > 0:
             if row["r2"] - q2_val > 0.15 and not any(f"bậc {deg}" in w for w in overfitting_warnings):
                 overfitting_warnings.append(
                     f"Mô hình bậc {deg} có độ chênh R^2 - Q^2 = {row['r2'] - q2_val:.3f} lớn, nên ưu tiên bậc gọn hơn."
@@ -1070,6 +1227,7 @@ def compare_regression_models(
         "best_degree_by_loocv": int(best_by_loocv),
         "best_degree_by_bic": int(best_by_bic),
         "overfitting_warnings": overfitting_warnings,
+        "n_dropped_nonfinite": n_dropped,
         "models": models,
     }
 
@@ -1128,39 +1286,45 @@ def plot_regression_diagnostics(
             pred_grid = result.predict(x_grid, alpha=0.05)
 
             y_line = np.asarray(pred_grid["y_hat"], dtype=float)
-            ci_lo = np.asarray(pred_grid["ci_low"], dtype=float)
-            ci_hi = np.asarray(pred_grid["ci_high"], dtype=float)
-            pi_lo = np.asarray(pred_grid["pi_low"], dtype=float)
-            pi_hi = np.asarray(pred_grid["pi_high"], dtype=float)
+            has_intervals = (
+                result.df_resid > 0
+                and pred_grid["ci_low"][0] is not None
+                and pred_grid["pi_low"][0] is not None
+            )
+            if has_intervals:
+                ci_lo = np.asarray(pred_grid["ci_low"], dtype=float)
+                ci_hi = np.asarray(pred_grid["ci_high"], dtype=float)
+                pi_lo = np.asarray(pred_grid["pi_low"], dtype=float)
+                pi_hi = np.asarray(pred_grid["pi_high"], dtype=float)
 
-            ax_fit.fill_between(
-                x_grid,
-                ci_lo,
-                ci_hi,
-                color="#2B6CB0",
-                alpha=0.20,
-                label="95% CI (trung bình)",
-                zorder=1,
-            )
-            ax_fit.plot(
-                x_grid,
-                pi_lo,
-                color="#2B6CB0",
-                linestyle="--",
-                linewidth=1.1,
-                alpha=0.80,
-                label="95% PI (dự báo)",
-                zorder=2,
-            )
-            ax_fit.plot(
-                x_grid,
-                pi_hi,
-                color="#2B6CB0",
-                linestyle="--",
-                linewidth=1.1,
-                alpha=0.80,
-                zorder=2,
-            )
+                ax_fit.fill_between(
+                    x_grid,
+                    ci_lo,
+                    ci_hi,
+                    color="#2B6CB0",
+                    alpha=0.20,
+                    label="95% CI (trung bình)",
+                    zorder=1,
+                )
+                ax_fit.plot(
+                    x_grid,
+                    pi_lo,
+                    color="#2B6CB0",
+                    linestyle="--",
+                    linewidth=1.1,
+                    alpha=0.80,
+                    label="95% PI (dự báo)",
+                    zorder=2,
+                )
+                ax_fit.plot(
+                    x_grid,
+                    pi_hi,
+                    color="#2B6CB0",
+                    linestyle="--",
+                    linewidth=1.1,
+                    alpha=0.80,
+                    zorder=2,
+                )
             ax_fit.plot(
                 x_grid,
                 y_line,

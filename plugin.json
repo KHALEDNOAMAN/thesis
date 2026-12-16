@@ -1,7 +1,7 @@
 {
   "name": "thesis",
   "displayName": "Thesis",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Bộ công cụ học thuật Thesis hỗ trợ đầy đủ 13 loại tài liệu Word/PDF với cổng luật bắt buộc (mandatory_rules.toml, 12 nhóm check_docx), phân tích đề có điểm tin cậy log-odds và lọc bằng chứng MMR, trình biên dịch LaTeX sang OMML, động cơ hình học 2D/3D nét đứt, động cơ hồi quy OLS kèm kiểm định chéo LOOCV/K-Fold và dự phòng Huber/RANSAC/Ridge, kho 40+ nguồn chuẩn xác minh ISBN/DOI (APA 7/IEEE), 6 mẫu báo cáo chuẩn hóa và xuất PDF bảo vệ Word COM kèm kiểm chứng chéo.",
   "logo": "assets/logo.svg",
   "author": "tanbaycu",

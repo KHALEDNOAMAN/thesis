@@ -323,15 +323,28 @@ DEFAULT_GENRE_SPECS: dict[str, dict[str, Any]] = {
         "strong_keywords": [
             "báo cáo thực hành",
             "phiếu nộp bài lab",
+            "phiếu nộp bài thực hành",
+            "phiếu nộp bài",
             "bài thực hành",
+            "bài tập thực hành",
             "lab report",
             "laboratory report",
             "bài lab",
             "mục tiêu thực hành",
             "môi trường thực hành",
             "kết quả thực hành",
+            "#include",
+            "int main",
         ],
         "keywords": [
+            "printf",
+            "scanf",
+            "struct",
+            "void",
+            "test case",
+            "tuần",
+            "lab",
+            "bài làm",
             "lab 1",
             "lab 2",
             "lab 3",
@@ -479,6 +492,7 @@ DEFAULT_GENRE_SPECS: dict[str, dict[str, Any]] = {
         "recommended_profile": "B",
         "strong_keywords": [
             "phiếu trả lời",
+            "phiếu nộp bài thi",
             "bài thi tự luận",
             "đề thi tự luận",
             "exam answer sheet",
@@ -488,6 +502,8 @@ DEFAULT_GENRE_SPECS: dict[str, dict[str, Any]] = {
             "thời gian làm bài",
         ],
         "keywords": [
+            "bài làm",
+            "phiếu nộp bài",
             "kiểm tra giữa kỳ",
             "kiểm tra cuối kỳ",
             "thi giữa kỳ",
@@ -498,6 +514,7 @@ DEFAULT_GENRE_SPECS: dict[str, dict[str, Any]] = {
             "câu hỏi tự luận",
             "phòng thi",
             "mã đề",
+            "test case",
         ],
     },
 }
@@ -1383,8 +1400,123 @@ def _detect_paper_name(width_cm: float, height_cm: float) -> str:
     return f"{round(width_cm, 2)}x{round(height_cm, 2)}cm"
 
 
+def _find_normal_style(doc: Any) -> Any | None:
+    """Tìm style Normal an toàn qua duyệt doc.styles để tránh UserWarning của python-docx.
+
+    Vì sao không gọi trực tiếp doc.styles['Normal']:
+    - Trên các tệp .docx sinh từ mẫu bản địa hóa (tên style khác 'Normal' nhưng style_id='Normal'),
+      python-docx fallback sang tra cứu theo style_id và phát UserWarning deprecated.
+    - Duyệt danh sách doc.styles ưu tiên khớp name trước rồi mới fallback style_id giúp đạt
+      0 UserWarning trên mọi tệp .docx thực tế.
+    """
+    fallback_by_id = None
+    for style in doc.styles:
+        name = getattr(style, "name", None)
+        if isinstance(name, str) and name.strip().lower() == "normal":
+            return style
+        sid = getattr(style, "style_id", None)
+        if fallback_by_id is None and isinstance(sid, str) and sid.strip().lower() == "normal":
+            fallback_by_id = style
+    return fallback_by_id
+
+
+def _collect_paragraph_formatting(
+    para: Any,
+    font_counts: dict[str, int],
+    size_counts: dict[float, int],
+    spacing_counts: dict[float, int],
+) -> None:
+    """Thu thập thống kê font, cỡ chữ và giãn dòng từ các run có nội dung trong đoạn."""
+    ls = para.paragraph_format.line_spacing
+    if isinstance(ls, (int, float)) and 0.8 <= float(ls) <= 3.0:
+        rls = round(float(ls), 2)
+        spacing_counts[rls] = spacing_counts.get(rls, 0) + 1
+    for run in para.runs:
+        if not run.text.strip():
+            continue
+        if run.font.name:
+            font_counts[run.font.name] = font_counts.get(run.font.name, 0) + 1
+        if run.font.size is not None:
+            sz = round(run.font.size.pt, 1)
+            size_counts[sz] = size_counts.get(sz, 0) + 1
+
+
+def _extract_docx_table_recursive(
+    table: Any,
+    source: str,
+    seen_tcs: set[Any],
+    tables_out: list[dict[str, Any]],
+    cell_para_lines: list[str],
+    tbl_font_counts: dict[str, int],
+    tbl_size_counts: dict[float, int],
+    tbl_spacing_counts: dict[float, int],
+) -> None:
+    """Trích đệ quy nội dung bảng Word (kể cả bảng lồng nhau), khử trùng lặp ô gộp theo _tc.
+
+    Vì sao khử trùng lặp theo phần tử XML `cell._tc`:
+    - Với ô gộp ngang/dọc (gridSpan/vMerge), python-docx lặp lại cùng `<w:tc>` nhiều lần
+      trong `row.cells`. Kiểm soát tập `seen_tcs` đảm bảo mỗi đoạn văn/khối mã nguồn trong ô
+      chỉ trích đúng một lần, đồng thời đệ quy `cell.tables` không bỏ sót bảng lồng nhau.
+    """
+    rows: list[list[str]] = []
+    nested_tables: list[Any] = []
+
+    for row in table.rows:
+        row_cells: list[str] = []
+        row_seen_tcs: set[Any] = set()
+        for cell in row.cells:
+            tc = cell._tc
+            # Khử lặp ô gộp ngang trong cùng hàng nhưng vẫn giữ thẳng hàng chỉ số cột cho bảng rubric
+            if tc in row_seen_tcs:
+                row_cells.append("")
+                continue
+            row_seen_tcs.add(tc)
+
+            direct_lines = [p.text.strip() for p in cell.paragraphs if p.text.strip()]
+            row_cells.append(" ".join(direct_lines).strip())
+
+            # Mỗi ô vật lý <w:tc> chỉ thu thập đoạn văn, khối code và bảng con đúng một lần
+            if tc not in seen_tcs:
+                seen_tcs.add(tc)
+                for para in cell.paragraphs:
+                    _collect_paragraph_formatting(
+                        para, tbl_font_counts, tbl_size_counts, tbl_spacing_counts
+                    )
+                    txt = para.text.strip()
+                    if txt:
+                        cell_para_lines.append(txt)
+                for sub_tbl in cell.tables:
+                    nested_tables.append(sub_tbl)
+
+        if any(row_cells):
+            rows.append(row_cells)
+
+    if rows:
+        tables_out.append(
+            {
+                "source": source,
+                "page": None,
+                "table_index": len(tables_out) + 1,
+                "reliability": SOURCE_RELIABILITY["docx_xml_table"],
+                "rows": rows,
+            }
+        )
+
+    for sub_tbl in nested_tables:
+        _extract_docx_table_recursive(
+            table=sub_tbl,
+            source=source,
+            seen_tcs=seen_tcs,
+            tables_out=tables_out,
+            cell_para_lines=cell_para_lines,
+            tbl_font_counts=tbl_font_counts,
+            tbl_size_counts=tbl_size_counts,
+            tbl_spacing_counts=tbl_spacing_counts,
+        )
+
+
 def _read_docx(path: pathlib.Path, role: str) -> _ParsedDocument:
-    """Đọc tệp .docx lấy nội dung văn bản, bảng biểu và thông số định dạng trực tiếp từ XML."""
+    """Đọc tệp .docx lấy nội dung văn bản, mọi bảng (kể cả lồng nhau) và thông số định dạng XML."""
     source = path.name
     doc = docx.Document(str(path))
 
@@ -1414,13 +1546,13 @@ def _read_docx(path: pathlib.Path, role: str) -> _ParsedDocument:
                 "provenance": {"source": source, "location": "section[0].margins"},
             }
 
-    # Đọc font, cỡ chữ và giãn dòng từ style Normal và các run thực tế trong thân bài
+    # Đọc font, cỡ chữ và giãn dòng từ style Normal (không gây UserWarning) và các run thân bài
     font_counts: dict[str, int] = {}
     size_counts: dict[float, int] = {}
     spacing_counts: dict[float, int] = {}
 
-    try:
-        normal_style = doc.styles["Normal"]
+    normal_style = _find_normal_style(doc)
+    if normal_style is not None:
         if normal_style.font.name:
             font_counts[normal_style.font.name] = font_counts.get(normal_style.font.name, 0) + 2
         if normal_style.font.size is not None:
@@ -1431,26 +1563,65 @@ def _read_docx(path: pathlib.Path, role: str) -> _ParsedDocument:
             if isinstance(ls, (int, float)) and 0.8 <= float(ls) <= 3.0:
                 rls = round(float(ls), 2)
                 spacing_counts[rls] = spacing_counts.get(rls, 0) + 2
-    except KeyError:
-        pass
 
     para_texts: list[str] = []
     for para in doc.paragraphs:
         txt = para.text.strip()
         if txt:
             para_texts.append(txt)
-        ls = para.paragraph_format.line_spacing
-        if isinstance(ls, (int, float)) and 0.8 <= float(ls) <= 3.0:
-            rls = round(float(ls), 2)
-            spacing_counts[rls] = spacing_counts.get(rls, 0) + 1
-        for run in para.runs:
-            if not run.text.strip():
+        _collect_paragraph_formatting(para, font_counts, size_counts, spacing_counts)
+
+    # Trích toàn bộ bảng từ .docx (kể cả bảng lồng nhau, khử trùng lặp ô gộp bằng _tc)
+    tables: list[dict[str, Any]] = []
+    cell_para_lines: list[str] = []
+    seen_tcs: set[Any] = set()
+    tbl_font_counts: dict[str, int] = {}
+    tbl_size_counts: dict[float, int] = {}
+    tbl_spacing_counts: dict[float, int] = {}
+
+    for table in doc.tables:
+        _extract_docx_table_recursive(
+            table=table,
+            source=source,
+            seen_tcs=seen_tcs,
+            tables_out=tables,
+            cell_para_lines=cell_para_lines,
+            tbl_font_counts=tbl_font_counts,
+            tbl_size_counts=tbl_size_counts,
+            tbl_spacing_counts=tbl_spacing_counts,
+        )
+
+    # Thu thập thêm tiêu đề trang (header) nếu có bảng/nhãn phiếu bài tập, tránh trùng lặp
+    header_lines: list[str] = []
+    seen_hdr_texts: set[str] = set()
+    for s_idx, sec in enumerate(doc.sections):
+        for hf in (sec.header, sec.first_page_header):
+            if s_idx > 0 and getattr(hf, "is_linked_to_previous", False):
                 continue
-            if run.font.name:
-                font_counts[run.font.name] = font_counts.get(run.font.name, 0) + 1
-            if run.font.size is not None:
-                sz = round(run.font.size.pt, 1)
-                size_counts[sz] = size_counts.get(sz, 0) + 1
+            for para in hf.paragraphs:
+                htxt = para.text.strip()
+                if htxt and htxt not in seen_hdr_texts:
+                    seen_hdr_texts.add(htxt)
+                    header_lines.append(htxt)
+            for htbl in hf.tables:
+                _extract_docx_table_recursive(
+                    table=htbl,
+                    source=source,
+                    seen_tcs=seen_tcs,
+                    tables_out=tables,
+                    cell_para_lines=header_lines,
+                    tbl_font_counts=tbl_font_counts,
+                    tbl_size_counts=tbl_size_counts,
+                    tbl_spacing_counts=tbl_spacing_counts,
+                )
+
+    # Dùng thống kê định dạng từ bảng làm fallback khi tệp .docx chỉ gồm bảng
+    if not font_counts and tbl_font_counts:
+        font_counts = tbl_font_counts
+    if not size_counts and tbl_size_counts:
+        size_counts = tbl_size_counts
+    if not spacing_counts and tbl_spacing_counts:
+        spacing_counts = tbl_spacing_counts
 
     if font_counts:
         top_font = max(font_counts.items(), key=lambda kv: kv[1])[0]
@@ -1474,28 +1645,15 @@ def _read_docx(path: pathlib.Path, role: str) -> _ParsedDocument:
             "provenance": {"source": source, "location": "docx.paragraph_format"},
         }
 
-    # Trích bảng từ .docx (độ tin cậy 0.98)
-    tables: list[dict[str, Any]] = []
-    table_lines: list[str] = []
-    for t_idx, table in enumerate(doc.tables):
-        rows: list[list[str]] = []
-        for row in table.rows:
-            cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
-            if any(cells):
-                rows.append(cells)
-                table_lines.append(" | ".join(cells))
-        if rows:
-            tables.append(
-                {
-                    "source": source,
-                    "page": None,
-                    "table_index": t_idx + 1,
-                    "reliability": SOURCE_RELIABILITY["docx_xml_table"],
-                    "rows": rows,
-                }
-            )
+    text_blocks: list[str] = []
+    if header_lines:
+        text_blocks.append("\n".join(header_lines))
+    if para_texts:
+        text_blocks.append("\n\n".join(para_texts))
+    if cell_para_lines:
+        text_blocks.append("\n".join(cell_para_lines))
+    full_text = "\n\n".join(text_blocks)
 
-    full_text = "\n\n".join(para_texts + (["\n".join(table_lines)] if table_lines else []))
     chunks = _split_into_chunks(
         text="\n\n".join(para_texts),
         source=source,
@@ -1503,10 +1661,10 @@ def _read_docx(path: pathlib.Path, role: str) -> _ParsedDocument:
         reliability=SOURCE_RELIABILITY["docx_xml"],
         start_idx=0,
     )
-    if table_lines:
+    if cell_para_lines:
         chunks.extend(
             _split_into_chunks(
-                text="\n".join(table_lines),
+                text="\n".join(cell_para_lines),
                 source=source,
                 page=None,
                 reliability=SOURCE_RELIABILITY["docx_xml_table"],
@@ -1775,6 +1933,19 @@ def _detect_genre(
                 score += 1.2 * (1.0 + 0.30 * math.log1p(cnt - 1))
                 if _count_keyword_hits(header_lower, kw) > 0:
                     score += 0.6
+
+        # Tín hiệu mẫu số hiệu thực hành liền chữ (như Lab01, Lab_05, Tuần 03) cho lab_report
+        if gid == "lab_report":
+            if re.search(r"(?<!\w)lab[\s_-]*\d+(?!\w)", text_lower) and "lab_numbered" not in matched:
+                matched.append("lab_numbered")
+                score += 1.8
+                if re.search(r"(?<!\w)lab[\s_-]*\d+(?!\w)", header_lower):
+                    score += 0.8
+            if re.search(r"(?<!\w)tuần\s*\d+(?!\w)", text_lower) and "tuần_số" not in matched:
+                matched.append("tuần_số")
+                score += 1.5
+                if re.search(r"(?<!\w)tuần\s*\d+(?!\w)", header_lower):
+                    score += 0.7
 
         raw_scores[gid] = score
         matched_map[gid] = matched
@@ -2242,20 +2413,25 @@ _TOTAL_LINE_RE = re.compile(
 
 # Khớp dòng tiêu chí/bài/câu kèm điểm số trong văn bản thuần (tránh nhầm '13 pt' của font chữ)
 _PROSE_ITEM_PATTERNS: tuple[re.Pattern[str], ...] = (
-    # Dạng: "Bài 1 (2.5 điểm): ...", "Câu 2 [3,0 điểm] - ...", "Question 1 (20 pts): ..."
+    # Dạng tiêu đề câu/bài tiếng Việt & tiếng Anh kèm điểm trong ngoặc tròn hoặc ngoặc vuông:
+    # "Câu 1 (3 điểm)", "Câu 2 (7,0 điểm)", "Bài 3 (1.25 đ)", "Câu 1 [2.5đ]",
+    # "Question 1 (4 points)", "Problem 2 [6 pts]", "Câu 1: Nội dung (3 điểm)"
     re.compile(
-        r"^\s*(?:[-*•]\s*)?((?:bài|câu|phần|mục|tiêu\s*chí|question|problem|task|part|criterion|section)\s*[\w.\-]*[^(\[\n:]{0,65}?)"
-        r"\s*[\(\[]\s*(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts|marks?)\s*[\)\]]",
+        r"^\s*(?:#+\s*)?(?:[-*•]\s*)?(?:\*{1,2}|_{1,2})?"
+        r"((?:bài|câu|phần|mục|tiêu\s*chí|question|problem|task|part|criterion|section)\b[^\n]{0,75}?)"
+        r"(?:\*{1,2}|_{1,2})?\s*[\(\[]\s*(\d+(?:[.,]\d+)?)\s*(?:/\s*\d+(?:[.,]\d+)?)?\s*(%|điểm|đ|points?|pts|marks?)\.?\s*[\)\]]",
         re.IGNORECASE,
     ),
     # Dạng: "- Phân tích hồi quy: 3.0 điểm", "1. Cơ sở lý thuyết - 2,5 điểm"
     re.compile(
-        r"^\s*(?:[-*•]|\d+[.)])\s*([^\n:–-]{3,80}?)\s*[:–-]\s*(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts|marks?)\b",
+        r"^\s*(?:[-*•]|\d+[.)])\s*([^\n:–-]{3,80}?)\s*[:–-]\s*(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts|marks?)\.?(?!\w)",
         re.IGNORECASE,
     ),
-    # Dạng: "Tiêu chí 1 - Trình bày: 1.5 điểm"
+    # Dạng: "Tiêu chí 1 - Trình bày: 1.5 điểm", "Phần 1 - Đặc tả yêu cầu SRS: 2.5 điểm"
     re.compile(
-        r"^\s*((?:bài|câu|phần|mục|tiêu\s*chí|question|problem|task|part|criterion)\s+[^\n:]{1,75}?)\s*[:\-]\s*(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts|marks?)\b",
+        r"^\s*(?:#+\s*)?(?:\*{1,2}|_{1,2})?"
+        r"((?:bài|câu|phần|mục|tiêu\s*chí|question|problem|task|part|criterion)\s+[^\n:]{1,75}?)"
+        r"(?:\*{1,2}|_{1,2})?\s*[:\-]\s*(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts|marks?)\.?(?!\w)",
         re.IGNORECASE,
     ),
 )
@@ -2475,7 +2651,9 @@ def _audit_rubric(
             "unit": unit,
             "items": [],
             "computed_total": 0.0,
+            "computed_sum": 0.0,
             "declared_total": declared_total,
+            "inferred_standard_total": None,
             "delta": None,
             "checksum_match": None,
             "confidence": 0.0,
@@ -2495,6 +2673,7 @@ def _audit_rubric(
 
     delta: float | None = None
     checksum_match: bool | None = None
+    inferred_standard_total: float | None = None
 
     if declared_total is not None:
         delta = round(computed_total - float(declared_total), 4)
@@ -2514,6 +2693,17 @@ def _audit_rubric(
                 f"Lệch tổng điểm rubric: tổng các mục = {computed_total:g}, "
                 f"tổng công bố = {declared_total:g} (độ lệch = {delta:+g})."
             )
+    elif abs(computed_total - 10.0) <= 1e-3 or abs(computed_total - 100.0) <= 1e-3:
+        # Đề thi thường ghi điểm từng câu cộng đúng bằng 10.0 hoặc 100.0 mà không có dòng "Tổng điểm" riêng
+        inferred_standard_total = 10.0 if abs(computed_total - 10.0) <= 1e-3 else 100.0
+        status = "STANDARD_SCALE_MATCH"
+        delta = 0.0
+        checksum_match = True
+        signals.append((0.78, 0.75))
+        reasons.append(
+            f"Không có dòng tổng điểm riêng nhưng tổng các mục ({computed_total:g}) "
+            f"khớp chính xác thang điểm chuẩn {inferred_standard_total:g}."
+        )
     else:
         status = "NO_DECLARED_TOTAL"
         signals.append((0.45, 0.7))
@@ -2544,7 +2734,9 @@ def _audit_rubric(
         "unit": unit,
         "items": active_items,
         "computed_total": computed_total,
+        "computed_sum": computed_total,
         "declared_total": declared_total,
+        "inferred_standard_total": inferred_standard_total,
         "delta": delta,
         "checksum_match": checksum_match,
         "confidence": round(confidence, 4),

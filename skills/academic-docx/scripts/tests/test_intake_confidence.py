@@ -20,6 +20,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+import warnings
 
 import docx
 from docx.shared import Cm, Pt
@@ -596,6 +597,171 @@ class TestCLIAndSerialization(unittest.TestCase):
             q_fields = {q["field"] for q in payload["confirmation_questions"]}
             self.assertNotIn("detected_genre", q_fields)
             self.assertNotIn("rubric_audit", q_fields)
+
+
+class TestHardeningRealDocuments(unittest.TestCase):
+    """Kiểm thử gia cố: bảng lồng/ô gộp .docx, nhận diện lab C, mốc điểm đề thi và 0 UserWarning."""
+
+    def test_docx_nested_tables_merged_cells_and_c_lab_recognition(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            lab_path = pathlib.Path(tmpdir) / "weekly_c_lab.docx"
+            document = docx.Document()
+            tbl = document.add_table(rows=4, cols=2)
+
+            # Gộp ngang dòng tiêu đề để kiểm tra khử trùng lặp ô gộp ngang theo _tc
+            hdr_cell = tbl.cell(0, 0).merge(tbl.cell(0, 1))
+            hdr_cell.text = "PHIẾU NỘP BÀI THỰC HÀNH - TUẦN 4 (LAB 4)"
+
+            tbl.cell(1, 0).text = "Bài 1 (4.0 điểm)"
+            code_cell = tbl.cell(1, 1)
+            code_cell.text = "#include <stdio.h>"
+            code_cell.add_paragraph("typedef struct { int id; float gpa; } Student;")
+            code_cell.add_paragraph('void print_item(Student s) { printf("%d %.2f\\n", s.id, s.gpa); }')
+            code_cell.add_paragraph('int main() { Student s; scanf("%d %f", &s.id, &s.gpa); print_item(s); return 0; }')
+
+            # Gộp dọc cột 0 ở dòng 2-3 để kiểm tra khử trùng lặp ô gộp dọc theo _tc
+            merged_v = tbl.cell(2, 0).merge(tbl.cell(3, 0))
+            merged_v.text = "Bài 2 (6,0 điểm)"
+
+            # Bảng lồng nhau bên trong ô bảng ngoài (Test Case)
+            host_cell = tbl.cell(2, 1)
+            host_cell.text = "Bảng kiểm thử Test Case:"
+            nested = host_cell.add_table(rows=2, cols=3)
+            nested.cell(0, 0).text = "Test Case"
+            nested.cell(0, 1).text = "Input"
+            nested.cell(0, 2).text = "Expected Output"
+            nested.cell(1, 0).text = "TC_NESTED_01"
+            nested.cell(1, 1).text = "101 8.5"
+            nested.cell(1, 2).text = "101 8.50"
+            tbl.cell(3, 1).text = "Nhận xét ngắn gọn sau khi chạy chương trình."
+
+            document.save(str(lab_path))
+
+            parsed = ic._read_docx(lab_path, role="input")
+            self.assertEqual(parsed.text.count("PHIẾU NỘP BÀI THỰC HÀNH"), 1)
+            self.assertEqual(parsed.text.count("Bài 2 (6,0 điểm)"), 1)
+            self.assertIn("TC_NESTED_01", parsed.text)
+            self.assertIn("#include <stdio.h>", parsed.text)
+
+            report = ic.analyze_intake([str(lab_path)])
+            dg = report["detected_genre"]
+            self.assertEqual(dg["value"], "lab_report")
+            self.assertGreaterEqual(dg["confidence"], 0.85)
+            self.assertEqual(dg["tier"], ic.TIER_AUTO_ACCEPT)
+
+            ra = report["rubric_audit"]
+            self.assertEqual(ra["computed_sum"], 10.0)
+            self.assertEqual(ra["computed_total"], 10.0)
+            self.assertEqual(ra["status"], "STANDARD_SCALE_MATCH")
+            self.assertEqual(len(ra["items"]), 2)
+
+    def test_exam_score_heading_patterns_and_standard_scale_totals(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = pathlib.Path(tmpdir)
+
+            # 1. Mẫu tiếng Việt không ghi dòng Tổng điểm, tổng đúng 10.0
+            vi_exam = base / "vi_exam_10.txt"
+            vi_exam.write_text(
+                "BÀI LÀM KIỂM TRA GIỮA KỲ\n"
+                "Câu 1 (3 điểm): Phân tích kiến trúc hệ điều hành.\n"
+                "Câu 2 (7,0 điểm): Trình bày cơ chế lập lịch tiến trình.\n",
+                encoding="utf-8",
+            )
+            rep_vi = ic.analyze_intake([str(vi_exam)])
+            ra_vi = rep_vi["rubric_audit"]
+            self.assertEqual([(it["label"], it["points"]) for it in ra_vi["items"]], [("Câu 1", 3.0), ("Câu 2", 7.0)])
+            self.assertEqual(ra_vi["computed_sum"], 10.0)
+            self.assertEqual(ra_vi["computed_total"], 10.0)
+            self.assertIsNone(ra_vi["declared_total"])
+            self.assertEqual(ra_vi["inferred_standard_total"], 10.0)
+            self.assertEqual(ra_vi["status"], "STANDARD_SCALE_MATCH")
+            self.assertGreaterEqual(ra_vi["confidence"], 0.85)
+            self.assertEqual(ra_vi["tier"], ic.TIER_AUTO_ACCEPT)
+            self.assertEqual(rep_vi["detected_genre"]["value"], "exam_answer_sheet")
+
+            # 2. Mẫu viết tắt đ và ngoặc vuông: "Bài 3 (1.25 đ)", "Câu 1 [2.5đ]"
+            mixed_vi = base / "mixed_vi_10.txt"
+            mixed_vi.write_text(
+                "PHIẾU TRẢ LỜI BÀI THI TỰ LUẬN\n"
+                "Câu 1 [2.5đ]: Giải hệ phương trình.\n"
+                "Câu 2 (6.25 điểm): Chứng minh định lý.\n"
+                "Bài 3 (1.25 đ): Tính định thức ma trận.\n",
+                encoding="utf-8",
+            )
+            ra_mix = ic.analyze_intake([str(mixed_vi)])["rubric_audit"]
+            self.assertEqual([it["points"] for it in ra_mix["items"]], [2.5, 6.25, 1.25])
+            self.assertEqual(ra_mix["computed_sum"], 10.0)
+            self.assertEqual(ra_mix["status"], "STANDARD_SCALE_MATCH")
+
+            # 3. Mẫu tiếng Anh thang 10 và thang 100: "Question 1 (4 points)", "Problem 2 [6 pts]"
+            en_10 = base / "en_exam_10.txt"
+            en_10.write_text(
+                "WRITTEN EXAM ANSWER SHEET\n"
+                "Question 1 (4 points): Explain normalization forms.\n"
+                "Problem 2 [6 pts]: Write SQL queries for joins.\n",
+                encoding="utf-8",
+            )
+            ra_en10 = ic.analyze_intake([str(en_10)])["rubric_audit"]
+            self.assertEqual([it["points"] for it in ra_en10["items"]], [4.0, 6.0])
+            self.assertEqual(ra_en10["computed_sum"], 10.0)
+            self.assertEqual(ra_en10["status"], "STANDARD_SCALE_MATCH")
+            self.assertGreaterEqual(ra_en10["confidence"], 0.85)
+
+            en_100 = base / "en_exam_100.txt"
+            en_100.write_text(
+                "WRITTEN EXAM ANSWER SHEET\n"
+                "Question 1 (40 points): System architecture.\n"
+                "Problem 2 [60 pts]: Concurrency control.\n",
+                encoding="utf-8",
+            )
+            ra_en100 = ic.analyze_intake([str(en_100)])["rubric_audit"]
+            self.assertEqual(ra_en100["computed_sum"], 100.0)
+            self.assertEqual(ra_en100["inferred_standard_total"], 100.0)
+            self.assertEqual(ra_en100["status"], "STANDARD_SCALE_MATCH")
+
+            # 4. Tổng lẻ (7.0) không có dòng tổng điểm -> giữ NEEDS_CONFIRMATION
+            odd_sum = base / "odd_sum.txt"
+            odd_sum.write_text(
+                "Câu 1 (3 điểm): Phần A.\n"
+                "Câu 2 (4 điểm): Phần B.\n",
+                encoding="utf-8",
+            )
+            ra_odd = ic.analyze_intake([str(odd_sum)])["rubric_audit"]
+            self.assertEqual(ra_odd["computed_sum"], 7.0)
+            self.assertEqual(ra_odd["status"], "NO_DECLARED_TOTAL")
+            self.assertEqual(ra_odd["tier"], ic.TIER_NEEDS_CONFIRMATION)
+
+    def test_docx_zero_userwarning_when_normal_style_is_localized(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            doc_path = pathlib.Path(tmpdir) / "localized_style.docx"
+            document = docx.Document()
+            # Giả lập tệp Word bản địa hóa: style_id="Normal" nhưng name khác "Normal"
+            # (gọi trực tiếp doc.styles["Normal"] sẽ phát UserWarning của python-docx)
+            for st in document.styles:
+                if getattr(st, "style_id", None) == "Normal":
+                    st.name = "Standard"
+                    st.font.name = "Times New Roman"
+                    st.font.size = Pt(13)
+                    break
+
+            document.add_paragraph("BÀI LÀM KIỂM TRA CUỐI KỲ")
+            document.add_paragraph("Câu 1 (3 điểm): Trình bày nguyên lý hoạt động.")
+            document.add_paragraph("Câu 2 (7,0 điểm): Phân tích ví dụ minh họa.")
+            document.save(str(doc_path))
+
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                report = ic.analyze_intake([str(doc_path)])
+
+            user_warnings = [w for w in caught if issubclass(w.category, UserWarning)]
+            self.assertEqual(
+                user_warnings,
+                [],
+                f"Phát sinh UserWarning không mong muốn: {[str(w.message) for w in user_warnings]}",
+            )
+            self.assertEqual(report["formatting_specs"]["font_family"]["value"], "Times New Roman")
+            self.assertEqual(report["formatting_specs"]["font_size_pt"]["value"], 13.0)
+            self.assertEqual(report["rubric_audit"]["computed_sum"], 10.0)
 
 
 if __name__ == "__main__":
