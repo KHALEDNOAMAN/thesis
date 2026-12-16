@@ -2,26 +2,79 @@
 Xuất tệp DOCX sang PDF vector chất lượng cao thông qua Microsoft Word COM.
 
 Chức năng chính:
-- Mở một tệp .docx duy nhất trong Word COM (ẩn giao diện, tắt cảnh báo).
+- Mở một tệp .docx duy nhất trong Word COM (ẩn giao diện, tắt cảnh báo) với bọc an toàn
+  resilience.safe_word_com_call / atomic_docx_operation chống treo RPC và hỏng tệp gốc.
 - Đồng bộ thuộc tính Author, Title, Subject trước khi lưu để PDF /Info sạch và đầy đủ.
 - Cập nhật toàn bộ trường STYLEREF/SEQ (Caption), Table of Figures, Table of Tables,
   Table of Contents, Header và Footer qua 2 lượt Repaginate để số trang khớp tuyệt đối.
 - Xuất PDF vector kèm bookmark tiêu đề (IncludeDocProps=True, CreateBookmarks=1).
 - Chạy sanitize_docx_package() ngay sau khi đóng Word để loại bỏ customXml, ZOTERO_PREF
   và font CJK fallback còn sót trong .docx.
+- Tùy chọn --verify-pdf chạy CrossVerifier.verify_docx_vs_pdf(docx_path, pdf_path) ngay sau xuất.
 """
 import argparse
+from contextlib import contextmanager
+import json
 import os
 import sys
 import time
-import win32com.client as win32
 
-# Luôn nạp omml_builder cùng thư mục scripts/ của plugin thay vì hardcode đường dẫn cũ
+# Luôn nạp module cùng thư mục scripts/ của plugin thay vì hardcode đường dẫn cũ
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 from omml_builder import sanitize_docx_package
+
+try:
+    from resilience import CrossVerifier, atomic_docx_operation, safe_word_com_call
+    _HAS_RESILIENCE = True
+except ImportError:
+    _HAS_RESILIENCE = False
+    CrossVerifier = None
+
+    @contextmanager
+    def atomic_docx_operation(docx_path: str, fallback_suffix: str = "_Updated"):
+        """Fallback tối thiểu khi chạy export_pdf.py độc lập không kèm resilience.py."""
+        yield docx_path
+
+    def safe_word_com_call(fn, timeout_seconds: int = 120, max_attempts: int = 2, cleanup_dir: str | None = None):
+        """Fallback tối thiểu gọi trực tiếp hàm Word COM khi không có resilience.py."""
+        return fn()
+
+
+def _print_verification_summary(report: dict) -> None:
+    """In tóm tắt dễ đọc kết quả đối chiếu chéo DOCX <-> PDF từ CrossVerifier."""
+    if not isinstance(report, dict):
+        print(f"[VERIFY-PDF] Kết quả: {report}", flush=True)
+        return
+    passed = report.get("passed", report.get("ok"))
+    status = "PASS" if passed else ("FAIL" if passed is False else "DONE")
+    pages = report.get("page_count", report.get("pdf_pages", "?"))
+    author_ok = report.get("author_match", report.get("author_ok", "?"))
+    cap_ok = report.get("caption_match", "?")
+    bad_tokens = report.get("bad_token_hits", report.get("bad_tokens", []))
+    cjk_fonts = report.get("cjk_font_hits", report.get("cjk_fonts", []))
+    print(
+        f"[VERIFY-PDF] {status} | pages={pages} | author_ok={author_ok} | caption_match={cap_ok} "
+        f"| bad_tokens={len(bad_tokens) if isinstance(bad_tokens, (list, tuple, set)) else bad_tokens} "
+        f"| cjk_fonts={len(cjk_fonts) if isinstance(cjk_fonts, (list, tuple, set)) else cjk_fonts}",
+        flush=True,
+    )
+    issues = report.get("errors") or report.get("issues") or []
+    if issues:
+        for item in issues[:10]:
+            print(f"    - {item}", flush=True)
+    else:
+        compact = {
+            k: v
+            for k, v in report.items()
+            if k not in ("issues", "errors", "fonts", "docx_heading1", "matched_headings")
+        }
+        try:
+            print(f"[VERIFY-PDF] Details: {json.dumps(compact, ensure_ascii=False)}", flush=True)
+        except TypeError:
+            print(f"[VERIFY-PDF] Details: {compact}", flush=True)
 
 
 def export_one(
@@ -33,8 +86,13 @@ def export_one(
     total_minutes: int = 180,
     revision: int = 12,
     sanitize: bool = True,
-) -> None:
-    """Mở một tệp DOCX qua Word COM, cập nhật toàn bộ trường động và xuất PDF chuẩn."""
+    verify_pdf: bool = False,
+    timeout_seconds: int = 120,
+    max_attempts: int = 2,
+) -> dict | None:
+    """Mở một tệp DOCX qua Word COM, cập nhật toàn bộ trường động, xuất PDF chuẩn và tùy chọn kiểm chứng chéo."""
+    import win32com.client as win32
+
     abs_docx = os.path.abspath(docx_path)
     abs_pdf = os.path.abspath(pdf_path)
 
@@ -45,95 +103,124 @@ def export_one(
     if pdf_dir:
         os.makedirs(pdf_dir, exist_ok=True)
 
-    word = None
-    doc = None
-    try:
-        word = win32.DispatchEx("Word.Application")
-        word.Visible = False
-        word.DisplayAlerts = 0  # wdAlertsNone
+    final_docx = abs_docx
+    with atomic_docx_operation(abs_docx) as guarded_path:
+        target_docx = os.path.abspath(str(guarded_path)) if guarded_path else abs_docx
 
-        doc = word.Documents.Open(abs_docx, ReadOnly=False)
-        time.sleep(0.5)
+        def _word_com_export() -> None:
+            word = None
+            doc = None
+            try:
+                word = win32.DispatchEx("Word.Application")
+                word.Visible = False
+                word.DisplayAlerts = 0  # wdAlertsNone
 
-        # Đồng bộ metadata trước khi lưu và xuất PDF để /Info trong PDF không bị trống /Author
-        try:
-            doc.BuiltInDocumentProperties("Author").Value = author
-            doc.BuiltInDocumentProperties("Title").Value = title
-            if subject:
-                doc.BuiltInDocumentProperties("Subject").Value = subject
-        except Exception as exc:
-            print(f"[WARN] Không thể ghi BuiltInDocumentProperties trong Word: {exc}", flush=True)
+                doc = word.Documents.Open(target_docx, ReadOnly=False)
+                time.sleep(0.5)
 
-        # Lượt 1: Cập nhật caption STYLEREF/SEQ trước khi tính lại trang và tạo TOC/TOF
-        doc.Fields.Update()
-        doc.Repaginate()
-
-        tof_count = doc.TablesOfFigures.Count
-        toc_count = doc.TablesOfContents.Count
-        print(f"[INFO] {os.path.basename(abs_docx)}: {toc_count} TOC, {tof_count} TOF", flush=True)
-
-        for i in range(1, tof_count + 1):
-            doc.TablesOfFigures(i).Update()
-        for i in range(1, toc_count + 1):
-            doc.TablesOfContents(i).Update()
-
-        doc.Fields.Update()
-        for sec in doc.Sections:
-            for hdr_idx in (1, 2, 3):
+                # Đồng bộ metadata trước khi lưu và xuất PDF để /Info trong PDF không bị trống /Author
                 try:
-                    sec.Headers(hdr_idx).Range.Fields.Update()
-                    sec.Footers(hdr_idx).Range.Fields.Update()
-                except Exception:
-                    pass
+                    doc.BuiltInDocumentProperties("Author").Value = author
+                    doc.BuiltInDocumentProperties("Title").Value = title
+                    if subject:
+                        doc.BuiltInDocumentProperties("Subject").Value = subject
+                except Exception as exc:
+                    print(f"[WARN] Không thể ghi BuiltInDocumentProperties trong Word: {exc}", flush=True)
 
-        # Lượt 2: Tính lại số trang lần cuối để đồng bộ số trang trong TOC và Danh mục Hình/Bảng
-        doc.Repaginate()
-        for i in range(1, tof_count + 1):
-            doc.TablesOfFigures(i).UpdatePageNumbers()
-        for i in range(1, toc_count + 1):
-            doc.TablesOfContents(i).UpdatePageNumbers()
+                # Lượt 1: Cập nhật caption STYLEREF/SEQ trước khi tính lại trang và tạo TOC/TOF
+                doc.Fields.Update()
+                doc.Repaginate()
 
-        doc.Save()
-        print(f"[SAVED] {abs_docx}", flush=True)
+                tof_count = doc.TablesOfFigures.Count
+                toc_count = doc.TablesOfContents.Count
+                print(f"[INFO] {os.path.basename(target_docx)}: {toc_count} TOC, {tof_count} TOF", flush=True)
 
-        # IncludeDocProps=True đảm bảo PDF giữ /Author và /Title sạch của sinh viên
-        doc.ExportAsFixedFormat(
-            OutputFileName=abs_pdf,
-            ExportFormat=17,  # wdExportFormatPDF
-            OpenAfterExport=False,
-            OptimizeFor=0,  # wdExportOptimizeForPrint
-            IncludeDocProps=True,
-            CreateBookmarks=1,  # wdExportCreateHeadingBookmarks
+                for i in range(1, tof_count + 1):
+                    doc.TablesOfFigures(i).Update()
+                for i in range(1, toc_count + 1):
+                    doc.TablesOfContents(i).Update()
+
+                doc.Fields.Update()
+                for sec in doc.Sections:
+                    for hdr_idx in (1, 2, 3):
+                        try:
+                            sec.Headers(hdr_idx).Range.Fields.Update()
+                            sec.Footers(hdr_idx).Range.Fields.Update()
+                        except Exception:
+                            pass
+
+                # Lượt 2: Tính lại số trang lần cuối để đồng bộ số trang trong TOC và Danh mục Hình/Bảng
+                doc.Repaginate()
+                for i in range(1, tof_count + 1):
+                    doc.TablesOfFigures(i).UpdatePageNumbers()
+                for i in range(1, toc_count + 1):
+                    doc.TablesOfContents(i).UpdatePageNumbers()
+
+                doc.Save()
+                print(f"[SAVED] {target_docx}", flush=True)
+
+                # IncludeDocProps=True đảm bảo PDF giữ /Author và /Title sạch của sinh viên
+                doc.ExportAsFixedFormat(
+                    OutputFileName=abs_pdf,
+                    ExportFormat=17,  # wdExportFormatPDF
+                    OpenAfterExport=False,
+                    OptimizeFor=0,  # wdExportOptimizeForPrint
+                    IncludeDocProps=True,
+                    CreateBookmarks=1,  # wdExportCreateHeadingBookmarks
+                )
+                print(f"[EXPORTED] {abs_pdf} ({os.path.getsize(abs_pdf):,} bytes)", flush=True)
+            finally:
+                if doc is not None:
+                    try:
+                        doc.Close(SaveChanges=False)
+                    except Exception:
+                        pass
+                if word is not None:
+                    try:
+                        word.Quit()
+                    except Exception:
+                        pass
+
+        safe_word_com_call(
+            _word_com_export,
+            timeout_seconds=timeout_seconds,
+            max_attempts=max_attempts,
+            cleanup_dir=os.path.dirname(abs_docx),
         )
-        print(f"[EXPORTED] {abs_pdf} ({os.path.getsize(abs_pdf):,} bytes)", flush=True)
-    finally:
-        if doc is not None:
-            try:
-                doc.Close(SaveChanges=False)
-            except Exception:
-                pass
-        if word is not None:
-            try:
-                word.Quit()
-            except Exception:
-                pass
 
-    # Đảm bảo sau khi Word lưu không để lọt customXml, ZOTERO_PREF hay font CJK trong .docx
-    if sanitize:
-        sanitize_docx_package(
-            abs_docx,
-            author=author,
-            title=title,
-            subject=subject,
-            total_time_minutes=total_minutes,
-            revision=revision,
-        )
-        print(f"[SANITIZED] {abs_docx}", flush=True)
+        # Đảm bảo sau khi Word lưu không để lọt customXml, ZOTERO_PREF hay font CJK trong .docx
+        if sanitize:
+            sanitize_docx_package(
+                target_docx,
+                author=author,
+                title=title,
+                subject=subject,
+                total_time_minutes=total_minutes,
+                revision=revision,
+            )
+            print(f"[SANITIZED] {target_docx}", flush=True)
+
+    # Sau khi atomic_docx_operation commit, lấy đúng đường dẫn cuối cùng (gốc hoặc _Updated.docx)
+    committed_path = getattr(guarded_path, "final_path", abs_docx)
+    if committed_path and os.path.isfile(committed_path):
+        final_docx = os.path.abspath(str(committed_path))
+    else:
+        final_docx = abs_docx
+
+    if verify_pdf:
+        if CrossVerifier is None:
+            print("[WARN] Không tìm thấy resilience.CrossVerifier để chạy --verify-pdf.", flush=True)
+            return None
+        verifier = CrossVerifier()
+        report = verifier.verify_docx_vs_pdf(final_docx, abs_pdf)
+        _print_verification_summary(report)
+        return report
+    return None
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Cập nhật trường động và xuất DOCX sang PDF chuẩn qua Microsoft Word COM."
+        description="Cập nhật trường động và xuất DOCX sang PDF chuẩn qua Microsoft Word COM (có bảo vệ resilience & kiểm chứng chéo)."
     )
     parser.add_argument("--docx", required=True, help="Đường dẫn tệp .docx đầu vào.")
     parser.add_argument("--pdf", required=True, help="Đường dẫn tệp .pdf đầu ra.")
@@ -146,6 +233,17 @@ def parse_args() -> argparse.Namespace:
         "--no-sanitize",
         action="store_true",
         help="Bỏ qua bước sanitize_docx_package() sau khi xuất PDF.",
+    )
+    parser.add_argument(
+        "--verify-pdf",
+        action="store_true",
+        help="Gọi CrossVerifier.verify_docx_vs_pdf(docx, pdf) ngay sau khi xuất và in tóm tắt kiểm chứng chéo.",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=120,
+        help="Thời gian chờ tối đa (giây) cho lệnh Word COM (mặc định: 120).",
     )
     return parser.parse_args()
 
@@ -163,6 +261,8 @@ def main() -> None:
         total_minutes=args.total_minutes,
         revision=args.revision,
         sanitize=not args.no_sanitize,
+        verify_pdf=args.verify_pdf,
+        timeout_seconds=args.timeout,
     )
 
 

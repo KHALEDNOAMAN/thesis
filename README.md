@@ -1,38 +1,72 @@
-# Thesis
+# Thesis (v2.0.0)
 
-Plugin tổng hợp quy trình, mẫu trình bày, kho hướng dẫn theo 9 loại bài học thuật, chuẩn trích dẫn APA 7 / IEEE, bộ kiểm tra tự động và các script Word/PDF chất lượng cao theo mẫu báo cáo chính thức của khoa/trường và phiếu bài làm tối giản (`SV000001.docx`).
+Plugin học thuật toàn diện cho quy trình soạn thảo, phân tích dữ liệu, kiểm chứng kỹ thuật/toán học, dựng hình học 2D/3D, biên dịch LaTeX→OMML, quản lý trích dẫn APA 7 / IEEE và xuất PDF vector chuẩn hóa cho **13 loại tài liệu học thuật** theo mẫu chính thức của khoa/trường (Profile A) hoặc phiếu bài làm tối giản `SV000001.docx` (Profile B).
+
+## Điểm mới nổi bật trong Thesis v2.0.0
+
+- **13 loại tài liệu học thuật** kèm bộ luật bắt buộc cấp máy (`mandatory_rules.toml`) và cẩm nang chuẩn quốc tế (`deep_regulations.md`: ISO 80000-2, APA 7 JARS, IEEE, SRS traceability, PRISMA, NDA).
+- **Cổng chấm điểm tin cậy & lọc bằng chứng MMR** (`intake_confidence.py`): gộp tín hiệu bằng log-odds Bayesian, phân 3 tầng `AUTO_ACCEPT` / `NEEDS_CONFIRMATION` / `REJECT_OR_HOLD`, kiểm tổng điểm rubric và phát hiện trang có hình vẽ cần soi PNG bằng mắt.
+- **Biên dịch LaTeX → Word Equation OMML** (`latex_omml.py`) + **Động cơ Hình học 2D/3D** (`geometry_plots.py`: tự đẩy nhãn đỉnh 2D, tự phát hiện cạnh khuất nét đứt 3D và fallback TikZ).
+- **Động cơ Hồi quy & Phục hồi lỗi** (`regression_engine.py`, `resilience.py`): OLS ổn định SVD, bước giải phân số chính xác `Fraction`, chẩn đoán Shapiro-Wilk/Durbin-Watson/Breusch-Pagan/Cook's D/VIF, kiểm định chéo LOOCV (Hat-matrix) & K-Fold, dự phòng tự động Huber/RANSAC/Ridge, `atomic_docx_operation`, `safe_word_com_call` và `CrossVerifier`.
+- **Kho 40+ nguồn tra cứu nhanh đã kiểm chứng ISBN/DOI** (`quick_sources.toml`, `source_catalog.py`) + **6 mẫu báo cáo chuẩn hóa** (`templates_gallery.py`) vượt qua bộ kiểm định **12 nhóm** của `check_docx.py --genre <id> --strict` với 0 lỗi.
 
 ## Thành phần đi kèm
 
-- **`rules/AGENTS.md`**: Các quy tắc an toàn luôn bật khi thao tác với Word/PDF trên Windows (bảo vệ tệp gốc, xử lý file đang mở bằng `_Updated.docx`, đóng tiến trình `WINWORD` treo, cú pháp PowerShell 5.1).
-- **`skills/academic-docx/SKILL.md`**: Quy trình 6 bước khép kín từ phân tích đề + rubric + soi hình vẽ, định tuyến loại tài liệu, kiểm chứng kỹ thuật/nguồn, dựng `.docx` chuẩn hóa & kiểm tra trước xuất (`check_docx.py`), xuất PDF qua Word COM, đến kiểm chứng trực quan PNG và đối chiếu đạo văn/AI.
+- **[rules/AGENTS.md](rules/AGENTS.md)**: Quy tắc an toàn luôn bật khi thao tác Word/PDF trên Windows (bảo vệ tệp gốc, xử lý file đang mở bằng `_Updated.docx`, đóng tiến trình `WINWORD` treo, cú pháp PowerShell 5.1).
+- **[skills/academic-docx/SKILL.md](skills/academic-docx/SKILL.md)**: Quy trình 6 bước khép kín từ tiếp nhận có điểm tin cậy, định tuyến 13 thể loại, kiểm chứng toán/hồi quy/nguồn, dựng `.docx` và kiểm định 12 nhóm đến xuất PDF kèm đối chiếu chéo và soi trực quan PNG.
 - **`skills/academic-docx/references/`**:
-  - `types/README.md` và 9 tệp phân loại chuyên sâu:
-    - `types/essay_tieu_luan.md` (Tiểu luận lý luận chính trị & khoa học xã hội)
-    - `types/lab_report.md` (Báo cáo thực hành / Phiếu nộp bài Lab)
-    - `types/software_project_report.md` (Báo cáo đồ án phần mềm / Web / Mobile / CSDL)
-    - `types/math_stem_solutions.md` (Bài giải Toán & STEM)
-    - `types/network_exam.md` (Bài thi & Lab Mạng máy tính: FLSM/VLSM, RIPv2/EIGRP/OSPF, VLAN, ACL)
-    - `types/research_report.md` (Báo cáo nghiên cứu khoa học / NCKH sinh viên)
-    - `types/internship_report.md` (Báo cáo thực tập doanh nghiệp / tốt nghiệp)
-    - `types/presentation_handout.md` (Tài liệu tóm tắt đi kèm slide 1–2 trang)
-    - `types/exam_answer_sheet.md` (Phiếu trả lời bài thi tự luận / kiểm tra viết ngắn)
-  - `profile_formal_report.md` & `profile_compact_answer.md`: Hai hồ sơ định dạng chuẩn (Profile A và Profile B).
-  - `citation_guide.md`: Hướng dẫn trích dẫn APA 7 & IEEE đầy đủ (sách, chương sách, bài báo, website, văn bản pháp luật VN, bộ giáo trình Bộ GD&ĐT 2021 & Văn kiện Đại hội XIII đã xác minh ISBN).
-  - `writing_quality.md`: Kỹ thuật viết Phần Mở đầu, Kết luận, đoạn lập luận chặt chẽ, liên kết đoạn tự nhiên và chống đạo văn.
-  - `style_de_ai.md`, `rubric_checklist.md`, `pitfalls.md`: Xóa vết AI, bẫy mất điểm rubric và sổ tay lỗi kỹ thuật Word/OMML/PowerShell.
+  - [types/README.md](skills/academic-docx/references/types/README.md) và 13 tệp phân loại chuyên sâu:
+    - [types/thesis_capstone.md](skills/academic-docx/references/types/thesis_capstone.md) (Khóa luận / Luận văn tốt nghiệp)
+    - [types/essay_tieu_luan.md](skills/academic-docx/references/types/essay_tieu_luan.md) (Tiểu luận lý luận chính trị & khoa học xã hội)
+    - [types/case_study_econ_biz.md](skills/academic-docx/references/types/case_study_econ_biz.md) (Báo cáo Case Study Kinh tế / Quản trị / Luật)
+    - [types/research_report.md](skills/academic-docx/references/types/research_report.md) (Báo cáo nghiên cứu khoa học / NCKH chuẩn IMRaD)
+    - [types/literature_review.md](skills/academic-docx/references/types/literature_review.md) (Tổng quan tài liệu hệ thống chuẩn PRISMA)
+    - [types/data_regression_report.md](skills/academic-docx/references/types/data_regression_report.md) (Báo cáo phân tích dữ liệu, thống kê & hồi quy)
+    - [types/software_project_report.md](skills/academic-docx/references/types/software_project_report.md) (Báo cáo đồ án phần mềm / Web / Mobile / CSDL)
+    - [types/lab_report.md](skills/academic-docx/references/types/lab_report.md) (Báo cáo thực hành / Phiếu nộp bài Lab)
+    - [types/math_stem_solutions.md](skills/academic-docx/references/types/math_stem_solutions.md) (Bài giải Toán & STEM)
+    - [types/network_exam.md](skills/academic-docx/references/types/network_exam.md) (Bài thi & Lab Mạng máy tính: FLSM/VLSM, RIPv2/EIGRP/OSPF, VLAN, ACL)
+    - [types/internship_report.md](skills/academic-docx/references/types/internship_report.md) (Báo cáo thực tập doanh nghiệp / tốt nghiệp)
+    - [types/presentation_handout.md](skills/academic-docx/references/types/presentation_handout.md) (Tài liệu phát tay đi kèm slide 1–2 trang)
+    - [types/exam_answer_sheet.md](skills/academic-docx/references/types/exam_answer_sheet.md) (Phiếu trả lời bài thi tự luận / kiểm tra viết ngắn)
+  - Quy chuẩn lõi v2.0: [mandatory_rules.toml](skills/academic-docx/references/mandatory_rules.toml), [deep_regulations.md](skills/academic-docx/references/deep_regulations.md), [confidence_gating.md](skills/academic-docx/references/confidence_gating.md), [latex_and_geometry.md](skills/academic-docx/references/latex_and_geometry.md), [regression_and_resilience.md](skills/academic-docx/references/regression_and_resilience.md), [quick_sources.toml](skills/academic-docx/references/quick_sources.toml).
+  - Hồ sơ định dạng & chất lượng viết: [profile_formal_report.md](skills/academic-docx/references/profile_formal_report.md), [profile_compact_answer.md](skills/academic-docx/references/profile_compact_answer.md), [citation_guide.md](skills/academic-docx/references/citation_guide.md), [writing_quality.md](skills/academic-docx/references/writing_quality.md), [style_de_ai.md](skills/academic-docx/references/style_de_ai.md), [rubric_checklist.md](skills/academic-docx/references/rubric_checklist.md), [pitfalls.md](skills/academic-docx/references/pitfalls.md).
 - **`skills/academic-docx/scripts/`**:
-  - `docx_helpers.py`: Hàm dựng `.docx` dùng chung cho mọi loại tài liệu (`set_page_margins`, `add_heading_numbered`, `add_toc_field`, `add_bullets`, `add_code_block`, `add_figure`, `add_table_from_rows`, `add_reference_list`), tái sử dụng `omml_builder.py`.
-  - `omml_builder.py`: Dựng công thức Word Equation (OMML), ma trận, caption động và `sanitize_docx_package`.
-  - `check_docx.py`: CLI kiểm tra `.docx` trước khi xuất (thiếu `w:eastAsia`, dấu `—`/`–`, sáo ngữ AI đọc từ `style_de_ai.md`, heading bỏ cấp, caption gõ tĩnh, bảng thiếu `tblHeader`, đoạn trống liên tiếp, placeholder sót).
-  - `export_pdf.py`: CLI cập nhật Mục lục/Danh mục hình bảng và xuất PDF vector qua Microsoft Word COM.
-  - `audit_pdfs.py`: CLI kiểm tra `/Author`, font CJK fallback, token lỗi và xuất PNG từng trang.
-  - `inspect_docx.py`: CLI đọc cấu trúc XML, lề, font, style và bảng của bất kỳ tệp `.docx` mẫu nào.
-  - `examples/`: Bộ ví dụ tham chiếu cho báo cáo học thuật (`formal_report_vn/`), tiểu luận (`essay_example.py`) và bài thi mạng (`compact_answer_example.py`).
+  - [intake_confidence.py](skills/academic-docx/scripts/intake_confidence.py): Phân tích đề & rubric có điểm tin cậy log-odds, kiểm tổng điểm, cảnh báo hình vẽ và lọc bằng chứng MMR.
+  - [source_catalog.py](skills/academic-docx/scripts/source_catalog.py): Tra cứu, kiểm định toán học ISBN-10/ISBN-13 và xuất trích dẫn APA 7 / IEEE từ `quick_sources.toml`.
+  - [latex_omml.py](skills/academic-docx/scripts/latex_omml.py): Trình biên dịch LaTeX → Word Equation OMML chuẩn ECMA-376 kèm `validate_omml_tree`.
+  - [geometry_plots.py](skills/academic-docx/scripts/geometry_plots.py): Động cơ vẽ hình học 2D (đẩy nhãn đỉnh tự động) và 3D (cạnh khuất nét đứt, góc vuông phối cảnh) độ phân giải 300 DPI.
+  - [regression_engine.py](skills/academic-docx/scripts/regression_engine.py): Hồi quy OLS/đa thức/đa biến, nghiệm phân số chính xác, chẩn đoán đầy đủ, LOOCV/K-Fold CV, dự phòng Huber/RANSAC/Ridge và đồ thị 95% CI/PI.
+  - [resilience.py](skills/academic-docx/scripts/resilience.py): `retry_with_backoff`, `atomic_docx_operation`, `safe_word_com_call` và `CrossVerifier` (kiểm chứng chéo đại số, hồi quy và DOCX↔PDF).
+  - [docx_helpers.py](skills/academic-docx/scripts/docx_helpers.py): Thư viện dựng `.docx` dùng chung tích hợp `add_latex_equation`, `add_prose_with_inline_latex` và `add_regression_report_block`.
+  - [omml_builder.py](skills/academic-docx/scripts/omml_builder.py): Dựng phần tử OMML nền tảng, caption động (`STYLEREF` + `SEQ`) và `sanitize_docx_package`.
+  - [templates_gallery.py](skills/academic-docx/scripts/templates_gallery.py): CLI & API sinh 6 mẫu báo cáo thường dùng (`formal_report`, `essay`, `research_imrad`, `data_regression_report`, `lab_sheet`, `compact_exam`).
+  - [check_docx.py](skills/academic-docx/scripts/check_docx.py): Bộ kiểm định `.docx` v2.0 gồm 12 nhóm (bổ sung song ánh trích dẫn, vị trí Caption, Heading mồ côi/toán tử thô và cổng luật `--genre`).
+  - [export_pdf.py](skills/academic-docx/scripts/export_pdf.py): Xuất PDF vector qua Microsoft Word COM có bảo vệ `resilience` và cờ `--verify-pdf`.
+  - [audit_pdfs.py](skills/academic-docx/scripts/audit_pdfs.py) & [inspect_docx.py](skills/academic-docx/scripts/inspect_docx.py): Kiểm tra `/Author`, font CJK fallback, xuất PNG từng trang và soi cấu trúc XML của file mẫu.
+  - `examples/` & `tests/`: Bộ ví dụ tham chiếu và bộ kiểm thử `unittest` tự động cho toàn bộ hệ sinh thái.
 
-## Cách sử dụng
+## Cách sử dụng nhanh
 
-Chỉ cần gửi đề bài, rubric hoặc file mẫu và yêu cầu trực tiếp:
-- *"Viết tiểu luận / báo cáo đồ án hoặc báo cáo cuối kỳ chuẩn mẫu khoa/trường và xuất PDF sạch vết AI"*
-- *"Làm báo cáo thực hành lab, bài thi mạng hoặc phiếu trả lời tự luận gọn như SV000001.docx"*
-- *"Kiểm tra, sửa lỗi định dạng/trích dẫn APA 7-IEEE, xóa vết AI và xuất lại PDF cho báo cáo này"*
+```powershell
+# 1. Phân tích đề & rubric với điểm tin cậy và lọc MMR
+python skills\academic-docx\scripts\intake_confidence.py "<de_bai.pdf>" --rubric "<rubric.pdf>"
+
+# 2. Tra cứu nguồn học thuật đã xác minh ISBN/DOI
+python skills\academic-docx\scripts\source_catalog.py --query "linear regression" --style apa7
+
+# 3. Sinh nhanh một trong 6 mẫu báo cáo chuẩn hóa
+python skills\academic-docx\scripts\templates_gallery.py --list
+python skills\academic-docx\scripts\templates_gallery.py --blueprint data_regression_report --out ".\out\bao_cao.docx"
+
+# 4. Kiểm định 12 nhóm bắt buộc theo thể loại
+python skills\academic-docx\scripts\check_docx.py ".\out\bao_cao.docx" --genre data_regression_report --strict
+
+# 5. Xuất PDF chuẩn và đối chiếu chéo DOCX <-> PDF
+python -u skills\academic-docx\scripts\export_pdf.py --docx ".\out\bao_cao.docx" --pdf ".\out\bao_cao.pdf" --author "Nguyễn Văn A" --title "Báo cáo phân tích dữ liệu" --verify-pdf
+```
+
+Hoặc gửi trực tiếp đề bài, rubric, tập dữ liệu hay tệp mẫu và yêu cầu:
+- *"Viết báo cáo đồ án, tiểu luận hoặc khóa luận chuẩn 13 loại học thuật với LaTeX-OMML, kiểm định 12 nhóm và xuất PDF sạch vết AI"*
+- *"Phân tích dữ liệu hồi quy tuyến tính kèm kiểm định chéo LOOCV/K-Fold, vẽ biểu đồ 95% CI/PI và hình minh họa 2D/3D chuẩn khoa/trường"*
+- *"Chấm điểm tin cậy đề bài và rubric, kiểm tra trích dẫn APA 7/IEEE song ánh, xóa vết AI và đối chiếu chéo DOCX-PDF"*

@@ -1,0 +1,471 @@
+# Bộ quy định học thuật bắt buộc cấp máy (Machine-Readable Mandatory Rules)
+# Dùng chung cho check_docx.py (cổng kiểm định tự động) và intake_confidence.py (nhận diện thể loại).
+# Toàn bộ quy định mang tính trung tính trường/khoa và tuân thủ chuẩn học thuật quốc tế (ISO 80000-2, APA 7, IEEE, PRISMA 2020).
+
+schema_version = "2.0.0"
+
+[global_invariants]
+# Chuẩn ký hiệu toán học ISO 80000-2:2019
+upright_math_operators = [
+    "sin", "cos", "tan", "cot",
+    "ln", "log", "exp", "lim",
+    "sup", "inf", "max", "min",
+    "det", "rank", "tr", "diag",
+    "ker", "dim",
+]
+math_minus_unicode = "U+2212"
+math_minus_char = "−"
+require_number_unit_space = true
+forbidden_prose_operators = ["!=", ">=", "<=", "->"]
+
+# Vị trí chú thích (Caption) và ràng buộc giữ liền khối
+table_caption_position = "above"
+figure_caption_position = "below"
+require_dynamic_caption_fields = true
+require_table_caption_keep_with_next = true
+require_figure_anchor_keep_with_next = true
+
+# Song ánh trích dẫn <-> Danh mục tài liệu tham khảo & vệ sinh bố cục
+require_citation_bijection = true
+forbid_em_en_dash_in_prose = true
+forbid_cjk_fallback_fonts = true
+forbid_orphan_headings = true
+
+# Danh sách dấu hiệu rò rỉ bí mật doanh nghiệp / NDA (áp dụng khi special_checks có "nda_secret_scan")
+nda_secret_patterns = [
+    "API_KEY",
+    "SECRET_KEY",
+    "BEGIN RSA PRIVATE KEY",
+    "password=",
+    "Bearer ",
+    "10.0.",
+    "192.168.",
+]
+
+# Các chỉ số định lượng cốt lõi theo APA 7 JARS-Quant (áp dụng khi special_checks có "apa_jars_stats")
+apa_jars_stat_markers = [
+    "R²",
+    "R^2",
+    "Adj. R",
+    "RMSE",
+    "p =",
+    "p <",
+    "F(",
+    "t(",
+    "95% CI",
+]
+
+# ==============================================================================
+# 13 THỂ LOẠI TÀI LIỆU HỌC THUẬT CHUẨN
+# ==============================================================================
+
+[genres.thesis_capstone]
+display_name = "Khóa luận / Luận văn tốt nghiệp"
+recommended_profile = "A"
+required_heading_groups = [
+    ["tóm tắt", "abstract"],
+    ["mở đầu", "giới thiệu", "chương\\s*1", "introduction"],
+    ["tổng quan", "cơ sở lý thuyết", "nghiên cứu liên quan", "chương\\s*2", "literature", "background"],
+    ["phương pháp", "phân tích", "thiết kế", "chương\\s*3", "methodology", "design"],
+    ["kết quả", "thực nghiệm", "cài đặt", "thảo luận", "chương\\s*4", "results", "evaluation"],
+    ["kết luận", "hướng phát triển", "chương\\s*5", "conclusion"],
+    ["tài liệu tham khảo", "references"],
+]
+min_references = 10
+allowed_citation_styles = ["apa7", "ieee"]
+require_toc = true
+require_abstract = true
+special_checks = ["citation_bijection"]
+keywords = [
+    "khóa luận tốt nghiệp",
+    "luận văn tốt nghiệp",
+    "đồ án tốt nghiệp",
+    "capstone thesis",
+    "bachelor thesis",
+    "master thesis",
+    "graduation thesis",
+    "hội đồng bảo vệ",
+    "lời cam đoan",
+    "tính mới của đề tài",
+    "nhận xét của giảng viên phản biện",
+]
+
+[genres.essay_political_social]
+display_name = "Tiểu luận lý luận chính trị & khoa học xã hội"
+recommended_profile = "A"
+required_heading_groups = [
+    ["mở đầu", "giới thiệu", "đặt vấn đề", "introduction"],
+    ["cơ sở lý luận", "cơ sở lý thuyết", "khái niệm", "chương\\s*1", "theoretical"],
+    ["thực trạng", "vận dụng", "liên hệ", "phân tích", "giải pháp", "chương\\s*2"],
+    ["kết luận", "conclusion"],
+    ["tài liệu tham khảo", "references"],
+]
+min_references = 3
+allowed_citation_styles = ["apa7"]
+require_toc = true
+require_abstract = false
+special_checks = []
+keywords = [
+    "tiểu luận",
+    "triết học mác",
+    "kinh tế chính trị",
+    "chủ nghĩa xã hội khoa học",
+    "tư tưởng hồ chí minh",
+    "lịch sử đảng",
+    "pháp luật đại cương",
+    "phép biện chứng duy vật",
+    "quy luật lượng chất",
+    "cơ sở lý luận",
+    "liên hệ thực tiễn",
+    "văn kiện đại hội",
+    "xã hội học",
+    "political essay",
+]
+
+[genres.case_study_econ_biz]
+display_name = "Báo cáo Case Study Kinh tế / Quản trị / Luật"
+recommended_profile = "A"
+required_heading_groups = [
+    ["tóm tắt", "tổng quan tình huống", "bối cảnh", "mở đầu", "executive summary", "introduction", "background"],
+    ["vấn đề", "phân tích", "swot", "pestel", "pháp lý", "tài chính", "analysis", "diagnosis"],
+    ["phương án", "giải pháp", "khuyến nghị", "kiến nghị", "kế hoạch hành động", "alternatives", "recommendations"],
+    ["kết luận", "conclusion"],
+    ["tài liệu tham khảo", "references"],
+]
+min_references = 3
+allowed_citation_styles = ["apa7"]
+require_toc = true
+require_abstract = false
+special_checks = []
+keywords = [
+    "case study",
+    "nghiên cứu tình huống",
+    "phân tích tình huống",
+    "quản trị chiến lược",
+    "swot",
+    "pestel",
+    "porter",
+    "chuỗi giá trị",
+    "báo cáo tài chính",
+    "tình huống pháp lý",
+    "tranh chấp hợp đồng",
+    "luật doanh nghiệp",
+    "bộ luật lao động",
+    "khuyến nghị quản trị",
+    "business case",
+]
+
+[genres.research_imrad]
+display_name = "Báo cáo nghiên cứu khoa học (IMRaD)"
+recommended_profile = "A"
+required_heading_groups = [
+    ["tóm tắt", "abstract"],
+    ["mở đầu", "giới thiệu", "introduction"],
+    ["tổng quan", "nghiên cứu liên quan", "cơ sở lý thuyết", "related work", "literature"],
+    ["phương pháp", "mô hình", "thiết lập thực nghiệm", "method", "methodology"],
+    ["kết quả", "thảo luận", "thực nghiệm", "results", "discussion"],
+    ["kết luận", "conclusion"],
+    ["tài liệu tham khảo", "references"],
+]
+min_references = 3
+allowed_citation_styles = ["ieee", "apa7"]
+require_toc = false
+require_abstract = true
+special_checks = ["apa_jars_stats"]
+keywords = [
+    "nghiên cứu khoa học",
+    "nckh sinh viên",
+    "imrad",
+    "khoảng trống nghiên cứu",
+    "research gap",
+    "câu hỏi nghiên cứu",
+    "related work",
+    "ablation study",
+    "baseline",
+    "thực nghiệm định lượng",
+    "bài báo khoa học",
+    "conference paper",
+    "macro-f1",
+]
+
+[genres.literature_review]
+display_name = "Tổng quan tài liệu hệ thống (PRISMA Literature Review)"
+recommended_profile = "A"
+required_heading_groups = [
+    ["tóm tắt", "abstract"],
+    ["mở đầu", "giới thiệu", "câu hỏi nghiên cứu", "introduction"],
+    ["phương pháp", "chiến lược tìm kiếm", "tiêu chí chọn lọc", "prisma", "methodology", "search strategy"],
+    ["kết quả", "tổng hợp", "phân loại", "chủ đề", "synthesis", "results", "taxonomy"],
+    ["thảo luận", "khoảng trống", "hạn chế", "kết luận", "discussion", "research gaps", "conclusion"],
+    ["tài liệu tham khảo", "references"],
+]
+min_references = 10
+allowed_citation_styles = ["apa7", "ieee"]
+require_toc = true
+require_abstract = true
+special_checks = ["prisma_flow"]
+keywords = [
+    "tổng quan tài liệu",
+    "tổng quan hệ thống",
+    "systematic literature review",
+    "systematic review",
+    "scoping review",
+    "prisma",
+    "prisma 2020",
+    "chuỗi tìm kiếm",
+    "search string",
+    "tiêu chí chọn lọc",
+    "inclusion criteria",
+    "exclusion criteria",
+    "scopus",
+    "web of science",
+    "sơ đồ sàng lọc",
+]
+
+[genres.data_regression_report]
+display_name = "Báo cáo phân tích dữ liệu, thống kê & hồi quy"
+recommended_profile = "A"
+required_heading_groups = [
+    ["mở đầu", "giới thiệu", "bài toán", "đặt vấn đề", "introduction", "overview"],
+    ["dữ liệu", "mô tả dữ liệu", "phương pháp", "mô hình", "data", "method", "model"],
+    ["kết quả", "ước lượng", "hồi quy", "chẩn đoán", "kiểm định", "so sánh mô hình", "results", "regression", "diagnostics"],
+    ["kết luận", "thảo luận", "kiến nghị", "conclusion", "discussion"],
+    ["tài liệu tham khảo", "references"],
+]
+min_references = 2
+allowed_citation_styles = ["apa7", "ieee"]
+require_toc = false
+require_abstract = false
+special_checks = ["apa_jars_stats", "regression_diagnostics"]
+keywords = [
+    "phân tích dữ liệu",
+    "hồi quy tuyến tính",
+    "hồi quy đa biến",
+    "hồi quy đa thức",
+    "linear regression",
+    "multiple regression",
+    "ols",
+    "ordinary least squares",
+    "kinh tế lượng",
+    "econometrics",
+    "phần dư",
+    "residual",
+    "vif",
+    "đa cộng tuyến",
+    "phương sai thay đổi",
+    "heteroscedasticity",
+    "r-squared",
+    "rmse",
+    "anova",
+    "shapiro-wilk",
+    "breusch-pagan",
+    "durbin-watson",
+]
+
+[genres.software_project]
+display_name = "Báo cáo đồ án phần mềm"
+recommended_profile = "A"
+required_heading_groups = [
+    ["mở đầu", "giới thiệu", "đặt vấn đề", "introduction"],
+    ["cơ sở lý thuyết", "công nghệ", "tổng quan", "background", "theoretical"],
+    ["phân tích", "thiết kế", "đặc tả", "analysis", "design", "architecture"],
+    ["cài đặt", "triển khai", "kiểm thử", "implementation", "testing"],
+    ["kết luận", "hướng phát triển", "conclusion"],
+    ["tài liệu tham khảo", "references"],
+]
+min_references = 3
+allowed_citation_styles = ["apa7", "ieee"]
+require_toc = true
+require_abstract = false
+special_checks = ["srs_traceability", "nda_secret_scan"]
+keywords = [
+    "đồ án phần mềm",
+    "đồ án môn học",
+    "đồ án ứng dụng",
+    "đồ án 1",
+    "đồ án 2",
+    "phân tích và thiết kế hệ thống",
+    "srs",
+    "use case",
+    "erd",
+    "sequence diagram",
+    "class diagram",
+    "test case",
+    "kiểm thử hệ thống",
+    "rest api",
+    "web application",
+    "mobile app",
+    "software project",
+]
+
+[genres.lab_report]
+display_name = "Báo cáo thực hành / Phiếu nộp bài Lab"
+recommended_profile = "B"
+required_heading_groups = [
+    ["mục tiêu", "yêu cầu", "objective", "overview"],
+    ["môi trường", "công cụ", "chuẩn bị", "environment", "setup", "tools"],
+    ["nội dung", "bài\\s*1", "thực hiện", "cài đặt", "kết quả", "implementation", "task", "exercise"],
+    ["nhận xét", "kết luận", "rút kinh nghiệm", "conclusion", "reflection"],
+]
+min_references = 0
+allowed_citation_styles = ["ieee", "apa7"]
+require_toc = false
+require_abstract = false
+special_checks = []
+keywords = [
+    "phiếu nộp bài",
+    "báo cáo thực hành",
+    "bài thực hành",
+    "lab 1",
+    "lab 2",
+    "lab 3",
+    "lab 4",
+    "lab 5",
+    "lab report",
+    "môi trường cài đặt",
+    "kết quả chạy chương trình",
+    "mã nguồn",
+    "test case",
+    "thực hành lập trình",
+]
+
+[genres.math_stem_solutions]
+display_name = "Bài giải Toán & Báo cáo bài tập STEM"
+recommended_profile = "A"
+required_heading_groups = [
+    ["lời giải", "bài\\s*1", "câu\\s*1", "chương\\s*1", "solutions", "problem\\s*1"],
+]
+min_references = 0
+allowed_citation_styles = ["apa7", "ieee"]
+require_toc = false
+require_abstract = false
+special_checks = ["background_theorem_bold"]
+keywords = [
+    "đại số tuyến tính",
+    "linear algebra",
+    "giải tích",
+    "calculus",
+    "toán cao cấp",
+    "xác suất thống kê",
+    "phương pháp tính",
+    "vật lý đại cương",
+    "mạch điện",
+    "kirchhoff",
+    "khử gauss",
+    "gram-schmidt",
+    "chéo hóa ma trận",
+    "trị riêng",
+    "vector riêng",
+    "chuyển cơ sở",
+    "bình phương tối thiểu",
+    "định thức",
+]
+
+[genres.network_exam]
+display_name = "Bài thi & Lab Mạng máy tính"
+recommended_profile = "B"
+required_heading_groups = [
+    ["câu\\s*1", "bài\\s*1", "subnet", "flsm", "vlsm", "địa chỉ mạng", "addressing"],
+    ["cấu hình", "định tuyến", "cli", "sơ đồ", "topology", "câu\\s*2", "bài\\s*2", "routing", "vlan"],
+]
+min_references = 0
+allowed_citation_styles = ["ieee", "apa7"]
+require_toc = false
+require_abstract = false
+special_checks = []
+keywords = [
+    "mạng máy tính",
+    "computer networks",
+    "flsm",
+    "vlsm",
+    "subnet table",
+    "address table",
+    "subnet mask",
+    "cidr",
+    "ripv2",
+    "eigrp",
+    "ospf",
+    "vlan",
+    "trunking",
+    "inter-vlan",
+    "acl",
+    "nat",
+    "dhcp",
+    "packet tracer",
+    "cisco ios",
+    "wildcard mask",
+]
+
+[genres.internship_report]
+display_name = "Báo cáo thực tập doanh nghiệp / Thực tập tốt nghiệp"
+recommended_profile = "A"
+required_heading_groups = [
+    ["đơn vị thực tập", "doanh nghiệp", "tổng quan", "chương\\s*1", "company", "organization"],
+    ["nội dung", "nhật ký", "quá trình thực tập", "chương\\s*2", "internship", "weekly log"],
+    ["kết quả", "tự đánh giá", "bài học", "chương\\s*3", "results", "reflection"],
+    ["kết luận", "kiến nghị", "chương\\s*4", "conclusion", "recommendations"],
+]
+min_references = 2
+allowed_citation_styles = ["apa7", "ieee"]
+require_toc = true
+require_abstract = false
+special_checks = ["nda_secret_scan"]
+keywords = [
+    "báo cáo thực tập",
+    "thực tập doanh nghiệp",
+    "thực tập tốt nghiệp",
+    "thực tập nghề nghiệp",
+    "nhật ký thực tập",
+    "đơn vị thực tập",
+    "phiếu nhận xét của đơn vị",
+    "internship report",
+    "mentor",
+    "nda",
+]
+
+[genres.presentation_handout]
+display_name = "Tài liệu phát tay đi kèm thuyết trình (Handout)"
+recommended_profile = "B"
+required_heading_groups = [
+    ["mục tiêu", "trọng tâm", "giới thiệu", "objective", "overview"],
+    ["tóm tắt", "nội dung", "kết luận", "summary", "takeaways", "conclusion"],
+]
+min_references = 2
+allowed_citation_styles = ["apa7", "ieee"]
+require_toc = false
+require_abstract = false
+special_checks = []
+keywords = [
+    "handout",
+    "tài liệu phát tay",
+    "tóm tắt thuyết trình",
+    "slide thuyết trình",
+    "seminar",
+    "key takeaways",
+    "câu hỏi thảo luận",
+    "q&a",
+]
+
+[genres.exam_answer_sheet]
+display_name = "Phiếu trả lời bài thi tự luận / Kiểm tra viết ngắn"
+recommended_profile = "B"
+required_heading_groups = [
+    ["câu\\s*1", "bài\\s*1", "question\\s*1", "problem\\s*1"],
+]
+min_references = 0
+allowed_citation_styles = ["apa7", "ieee"]
+require_toc = false
+require_abstract = false
+special_checks = []
+keywords = [
+    "phiếu trả lời",
+    "bài thi tự luận",
+    "kiểm tra giữa kỳ",
+    "kiểm tra cuối kỳ",
+    "exam answer sheet",
+    "tự luận",
+    "câu 1",
+    "câu 2",
+    "trả lời câu hỏi",
+    "ôn tập",
+]

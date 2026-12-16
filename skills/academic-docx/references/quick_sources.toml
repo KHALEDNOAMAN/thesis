@@ -1,0 +1,937 @@
+# Kho nguồn học thuật đã xác minh cho academic-docx-studio (Thesis v2.0)
+# Mọi ISBN-13/ISBN-10 không rỗng đều là mã xuất bản thật đã kiểm chứng chữ số kiểm tra toán học (mod-10 / mod-11).
+# Các giáo trình tiếng Việt hoặc văn bản chuẩn không có ISBN xác nhận được để isbn = "" và dùng số hiệu/DOI thật.
+
+schema_version = "2.0.0"
+
+# ==============================================================================
+# 1. LINEAR ALGEBRA (7 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "strang_2016_la"
+domain = "linear_algebra"
+language = "en"
+type = "book"
+authors = ["Strang, G."]
+year = 2016
+title = "Introduction to Linear Algebra"
+edition = "5th ed."
+publisher = "Wellesley-Cambridge Press"
+isbn = "978-0-9802327-7-6"
+doi = ""
+keywords = ["linear algebra", "matrices", "vector spaces", "eigenvalues", "svd", "orthogonality", "least squares", "đại số tuyến tính", "ma trận", "trị riêng"]
+
+[[sources]]
+id = "anton_rorres_2014_la"
+domain = "linear_algebra"
+language = "en"
+type = "book"
+authors = ["Anton, H.", "Rorres, C."]
+year = 2014
+title = "Elementary Linear Algebra: Applications Version"
+edition = "11th ed."
+publisher = "John Wiley & Sons"
+isbn = "978-1-118-43441-3"
+doi = ""
+keywords = ["linear algebra", "gaussian elimination", "determinants", "change of basis", "gram-schmidt", "diagonalization", "đại số tuyến tính", "khử gauss", "chuyển cơ sở"]
+
+[[sources]]
+id = "lay_2021_la"
+domain = "linear_algebra"
+language = "en"
+type = "book"
+authors = ["Lay, D. C.", "Lay, S. R.", "McDonald, J. J."]
+year = 2021
+title = "Linear Algebra and Its Applications"
+edition = "6th ed."
+publisher = "Pearson"
+isbn = "978-0-13-688092-9"
+doi = ""
+keywords = ["linear algebra", "linear transformations", "eigenvalues", "orthogonality", "symmetric matrices", "quadratic forms", "đại số tuyến tính", "không gian vector"]
+
+[[sources]]
+id = "larson_2017_la"
+domain = "linear_algebra"
+language = "en"
+type = "book"
+authors = ["Larson, R."]
+year = 2017
+title = "Elementary Linear Algebra"
+edition = "8th ed."
+publisher = "Cengage Learning"
+isbn = "978-1-305-65800-4"
+doi = ""
+keywords = ["linear algebra", "systems of linear equations", "inner product spaces", "determinants", "đại số tuyến tính", "hệ phương trình tuyến tính"]
+
+[[sources]]
+id = "axler_2024_la"
+domain = "linear_algebra"
+language = "en"
+type = "book"
+authors = ["Axler, S."]
+year = 2024
+title = "Linear Algebra Done Right"
+edition = "4th ed."
+publisher = "Springer"
+isbn = "978-3-031-41025-3"
+doi = ""
+keywords = ["linear algebra", "linear maps", "operators", "inner product", "singular value decomposition", "minimal polynomial", "đại số tuyến tính"]
+
+[[sources]]
+id = "do_cong_khanh_2010_dstt"
+domain = "linear_algebra"
+language = "vi"
+type = "book"
+authors = ["Đỗ Công Khanh", "Ngô Thu Lương", "Nguyễn Minh Hằng"]
+year = 2010
+title = "Đại số tuyến tính"
+edition = ""
+publisher = "NXB Đại học Quốc gia TP. Hồ Chí Minh"
+isbn = ""
+doi = ""
+keywords = ["đại số tuyến tính", "ma trận", "định thức", "không gian vector", "ánh xạ tuyến tính", "trị riêng", "chéo hóa", "linear algebra"]
+
+[[sources]]
+id = "nguyen_huu_viet_hung_2000_dstt"
+domain = "linear_algebra"
+language = "vi"
+type = "book"
+authors = ["Nguyễn Hữu Việt Hưng"]
+year = 2000
+title = "Đại số tuyến tính"
+edition = ""
+publisher = "NXB Đại học Quốc gia Hà Nội"
+isbn = ""
+doi = ""
+keywords = ["đại số tuyến tính", "không gian euclid", "dạng toàn phương", "định thức", "ma trận", "linear algebra"]
+
+# ==============================================================================
+# 2. CALCULUS & ANALYSIS (7 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "stewart_2020_calculus"
+domain = "calculus_analysis"
+language = "en"
+type = "book"
+authors = ["Stewart, J.", "Clegg, D. K.", "Watson, S."]
+year = 2020
+title = "Calculus: Early Transcendentals"
+edition = "9th ed."
+publisher = "Cengage Learning"
+isbn = "978-1-337-61392-7"
+doi = ""
+keywords = ["calculus", "derivatives", "integrals", "series", "multivariable calculus", "vector calculus", "giải tích", "đạo hàm", "tích phân"]
+
+[[sources]]
+id = "hass_2018_thomas_calculus"
+domain = "calculus_analysis"
+language = "en"
+type = "book"
+authors = ["Hass, J.", "Heil, C.", "Weir, M. D."]
+year = 2018
+title = "Thomas' Calculus"
+edition = "14th ed."
+publisher = "Pearson"
+isbn = "978-0-13-443898-6"
+doi = ""
+keywords = ["calculus", "limits", "differentiation", "integration", "infinite series", "partial derivatives", "giải tích", "giới hạn"]
+
+[[sources]]
+id = "rudin_1976_analysis"
+domain = "calculus_analysis"
+language = "en"
+type = "book"
+authors = ["Rudin, W."]
+year = 1976
+title = "Principles of Mathematical Analysis"
+edition = "3rd ed."
+publisher = "McGraw-Hill"
+isbn = "978-0-07-054235-8"
+doi = ""
+keywords = ["mathematical analysis", "real analysis", "metric spaces", "continuity", "riemann-stieltjes", "sequences of functions", "giải tích toán học", "giải tích thực"]
+
+[[sources]]
+id = "abbott_2015_analysis"
+domain = "calculus_analysis"
+language = "en"
+type = "book"
+authors = ["Abbott, S."]
+year = 2015
+title = "Understanding Analysis"
+edition = "2nd ed."
+publisher = "Springer"
+isbn = "978-1-4939-2711-1"
+doi = ""
+keywords = ["real analysis", "completeness", "convergence", "uniform continuity", "riemann integral", "giải tích thực", "hội tụ"]
+
+[[sources]]
+id = "apostol_1967_calculus1"
+domain = "calculus_analysis"
+language = "en"
+type = "book"
+authors = ["Apostol, T. M."]
+year = 1967
+title = "Calculus, Volume 1: One-Variable Calculus, with an Introduction to Linear Algebra"
+edition = "2nd ed."
+publisher = "John Wiley & Sons"
+isbn = "978-0-471-00005-1"
+doi = ""
+keywords = ["calculus", "one-variable calculus", "integration", "differential equations", "linear algebra", "giải tích một biến"]
+
+[[sources]]
+id = "burden_2016_numerical"
+domain = "calculus_analysis"
+language = "en"
+type = "book"
+authors = ["Burden, R. L.", "Faires, J. D.", "Burden, A. M."]
+year = 2016
+title = "Numerical Analysis"
+edition = "10th ed."
+publisher = "Cengage Learning"
+isbn = "978-1-305-25366-7"
+doi = ""
+keywords = ["numerical analysis", "interpolation", "numerical integration", "root finding", "approximation", "phương pháp tính", "giải tích số"]
+
+[[sources]]
+id = "nguyen_dinh_tri_2015_thcc2"
+domain = "calculus_analysis"
+language = "vi"
+type = "book"
+authors = ["Nguyễn Đình Trí", "Tạ Văn Đĩnh", "Nguyễn Hồ Quỳnh"]
+year = 2015
+title = "Toán học cao cấp - Tập 2: Phép tính giải tích một biến số"
+edition = ""
+publisher = "NXB Giáo dục Việt Nam"
+isbn = ""
+doi = ""
+keywords = ["toán học cao cấp", "giải tích một biến", "đạo hàm", "vi phân", "tích phân", "chuỗi số", "calculus"]
+
+# ==============================================================================
+# 3. PROBABILITY, STATISTICS & REGRESSION (7 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "montgomery_2021_regression"
+domain = "probability_statistics_regression"
+language = "en"
+type = "book"
+authors = ["Montgomery, D. C.", "Peck, E. A.", "Vining, G. G."]
+year = 2021
+title = "Introduction to Linear Regression Analysis"
+edition = "6th ed."
+publisher = "John Wiley & Sons"
+isbn = "978-1-119-57872-7"
+doi = ""
+keywords = ["linear regression", "multiple regression", "ols", "residuals", "multicollinearity", "vif", "model diagnostics", "hồi quy tuyến tính", "hồi quy đa biến", "phần dư"]
+
+[[sources]]
+id = "kutner_2005_alsm"
+domain = "probability_statistics_regression"
+language = "en"
+type = "book"
+authors = ["Kutner, M. H.", "Nachtsheim, C. J.", "Neter, J.", "Li, W."]
+year = 2005
+title = "Applied Linear Statistical Models"
+edition = "5th ed."
+publisher = "McGraw-Hill/Irwin"
+isbn = "978-0-07-310874-2"
+doi = ""
+keywords = ["applied linear models", "regression", "anova", "experimental design", "cook distance", "diagnostics", "mô hình thống kê tuyến tính", "phân tích phương sai"]
+
+[[sources]]
+id = "casella_berger_2002_inference"
+domain = "probability_statistics_regression"
+language = "en"
+type = "book"
+authors = ["Casella, G.", "Berger, R. L."]
+year = 2002
+title = "Statistical Inference"
+edition = "2nd ed."
+publisher = "Duxbury"
+isbn = "978-0-534-24312-8"
+doi = ""
+keywords = ["statistical inference", "hypothesis testing", "maximum likelihood", "confidence interval", "estimation", "suy luận thống kê", "kiểm định giả thuyết"]
+
+[[sources]]
+id = "devore_2016_probstat"
+domain = "probability_statistics_regression"
+language = "en"
+type = "book"
+authors = ["Devore, J. L."]
+year = 2016
+title = "Probability and Statistics for Engineering and the Sciences"
+edition = "9th ed."
+publisher = "Cengage Learning"
+isbn = "978-1-305-25180-9"
+doi = ""
+keywords = ["probability", "statistics", "engineering statistics", "hypothesis testing", "regression", "anova", "xác suất thống kê"]
+
+[[sources]]
+id = "ross_2019_probability"
+domain = "probability_statistics_regression"
+language = "en"
+type = "book"
+authors = ["Ross, S. M."]
+year = 2019
+title = "A First Course in Probability"
+edition = "10th ed."
+publisher = "Pearson"
+isbn = "978-0-13-475311-9"
+doi = ""
+keywords = ["probability", "random variables", "distributions", "expectation", "limit theorems", "bayes", "xác suất", "biến ngẫu nhiên"]
+
+[[sources]]
+id = "wooldridge_2020_econometrics"
+domain = "probability_statistics_regression"
+language = "en"
+type = "book"
+authors = ["Wooldridge, J. M."]
+year = 2020
+title = "Introductory Econometrics: A Modern Approach"
+edition = "7th ed."
+publisher = "Cengage Learning"
+isbn = "978-1-337-55886-0"
+doi = ""
+keywords = ["econometrics", "ols", "heteroscedasticity", "breusch-pagan", "panel data", "time series", "kinh tế lượng", "phương sai thay đổi", "hồi quy"]
+
+[[sources]]
+id = "dao_huu_ho_2010_xstk"
+domain = "probability_statistics_regression"
+language = "vi"
+type = "book"
+authors = ["Đào Hữu Hồ"]
+year = 2010
+title = "Xác suất thống kê"
+edition = ""
+publisher = "NXB Đại học Quốc gia Hà Nội"
+isbn = ""
+doi = ""
+keywords = ["xác suất thống kê", "ước lượng tham số", "kiểm định giả thuyết", "tương quan", "hồi quy", "probability", "statistics"]
+
+# ==============================================================================
+# 4. ALGORITHMS & COMPUTER SCIENCE (6 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "cormen_2022_clrs"
+domain = "algorithms_cs"
+language = "en"
+type = "book"
+authors = ["Cormen, T. H.", "Leiserson, C. E.", "Rivest, R. L.", "Stein, C."]
+year = 2022
+title = "Introduction to Algorithms"
+edition = "4th ed."
+publisher = "The MIT Press"
+isbn = "978-0-262-04630-5"
+doi = ""
+keywords = ["algorithms", "data structures", "dynamic programming", "graph algorithms", "sorting", "complexity", "clrs", "thuật toán", "cấu trúc dữ liệu"]
+
+[[sources]]
+id = "kleinberg_tardos_2005_alg"
+domain = "algorithms_cs"
+language = "en"
+type = "book"
+authors = ["Kleinberg, J.", "Tardos, E."]
+year = 2005
+title = "Algorithm Design"
+edition = ""
+publisher = "Pearson"
+isbn = "978-0-321-29535-4"
+doi = ""
+keywords = ["algorithm design", "greedy", "divide and conquer", "dynamic programming", "network flow", "np-completeness", "thiết kế thuật toán", "quy hoạch động"]
+
+[[sources]]
+id = "sedgewick_wayne_2011_alg"
+domain = "algorithms_cs"
+language = "en"
+type = "book"
+authors = ["Sedgewick, R.", "Wayne, K."]
+year = 2011
+title = "Algorithms"
+edition = "4th ed."
+publisher = "Addison-Wesley Professional"
+isbn = "978-0-321-57351-3"
+doi = ""
+keywords = ["algorithms", "sorting", "searching", "graphs", "strings", "hash tables", "red-black tree", "thuật toán", "tìm kiếm", "sắp xếp"]
+
+[[sources]]
+id = "skiena_2020_alg"
+domain = "algorithms_cs"
+language = "en"
+type = "book"
+authors = ["Skiena, S. S."]
+year = 2020
+title = "The Algorithm Design Manual"
+edition = "3rd ed."
+publisher = "Springer"
+isbn = "978-3-030-54255-9"
+doi = "10.1007/978-3-030-54256-6"
+keywords = ["algorithm design", "heuristics", "combinatorial optimization", "graph traversal", "data structures", "thuật toán"]
+
+[[sources]]
+id = "rosen_2019_discrete"
+domain = "algorithms_cs"
+language = "en"
+type = "book"
+authors = ["Rosen, K. H."]
+year = 2019
+title = "Discrete Mathematics and Its Applications"
+edition = "8th ed."
+publisher = "McGraw-Hill Education"
+isbn = "978-1-259-67651-2"
+doi = ""
+keywords = ["discrete mathematics", "logic", "combinatorics", "graph theory", "relations", "trees", "toán rời rạc", "lý thuyết đồ thị"]
+
+[[sources]]
+id = "sipser_2013_toc"
+domain = "algorithms_cs"
+language = "en"
+type = "book"
+authors = ["Sipser, M."]
+year = 2013
+title = "Introduction to the Theory of Computation"
+edition = "3rd ed."
+publisher = "Cengage Learning"
+isbn = "978-1-133-18779-0"
+doi = ""
+keywords = ["theory of computation", "automata", "turing machines", "computability", "complexity theory", "p vs np", "lý thuyết tính toán", "automat"]
+
+# ==============================================================================
+# 5. OPERATING SYSTEMS & NETWORKS (7 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "kurose_ross_2021_net"
+domain = "operating_systems_networks"
+language = "en"
+type = "book"
+authors = ["Kurose, J. F.", "Ross, K. W."]
+year = 2021
+title = "Computer Networking: A Top-Down Approach"
+edition = "8th ed."
+publisher = "Pearson"
+isbn = "978-0-13-668155-7"
+doi = ""
+keywords = ["computer networking", "tcp/ip", "http", "dns", "routing", "ospf", "subnetting", "sdn", "mạng máy tính", "định tuyến"]
+
+[[sources]]
+id = "tanenbaum_2021_net"
+domain = "operating_systems_networks"
+language = "en"
+type = "book"
+authors = ["Tanenbaum, A. S.", "Feamster, N.", "Wetherall, D. J."]
+year = 2021
+title = "Computer Networks"
+edition = "6th ed."
+publisher = "Pearson"
+isbn = "978-0-13-676405-2"
+doi = ""
+keywords = ["computer networks", "osi model", "data link layer", "network layer", "transport layer", "network security", "mạng máy tính", "an ninh mạng"]
+
+[[sources]]
+id = "odom_2019_ccna"
+domain = "operating_systems_networks"
+language = "en"
+type = "book"
+authors = ["Odom, W."]
+year = 2019
+title = "CCNA 200-301 Official Cert Guide, Volume 1"
+edition = ""
+publisher = "Cisco Press"
+isbn = "978-0-13-579273-5"
+doi = ""
+keywords = ["ccna", "cisco ios", "ipv4 subnetting", "flsm", "vlsm", "vlan", "ospf", "acl", "nat", "mạng máy tính", "chia mạng con"]
+
+[[sources]]
+id = "silberschatz_2018_os"
+domain = "operating_systems_networks"
+language = "en"
+type = "book"
+authors = ["Silberschatz, A.", "Galvin, P. B.", "Gagne, G."]
+year = 2018
+title = "Operating System Concepts"
+edition = "10th ed."
+publisher = "John Wiley & Sons"
+isbn = "978-1-119-32948-0"
+doi = ""
+keywords = ["operating systems", "processes", "threads", "cpu scheduling", "deadlocks", "virtual memory", "file systems", "hệ điều hành", "tiến trình"]
+
+[[sources]]
+id = "tanenbaum_bos_2022_os"
+domain = "operating_systems_networks"
+language = "en"
+type = "book"
+authors = ["Tanenbaum, A. S.", "Bos, H."]
+year = 2022
+title = "Modern Operating Systems"
+edition = "5th ed."
+publisher = "Pearson"
+isbn = "978-0-13-761887-3"
+doi = ""
+keywords = ["operating systems", "linux", "memory management", "concurrency", "virtualization", "security", "hệ điều hành", "bộ nhớ ảo"]
+
+[[sources]]
+id = "arpaci_dusseau_2018_ostep"
+domain = "operating_systems_networks"
+language = "en"
+type = "book"
+authors = ["Arpaci-Dusseau, R. H.", "Arpaci-Dusseau, A. C."]
+year = 2018
+title = "Operating Systems: Three Easy Pieces"
+edition = ""
+publisher = "Arpaci-Dusseau Books"
+isbn = "978-1-985086-59-3"
+doi = ""
+keywords = ["operating systems", "virtualization", "concurrency", "persistence", "paging", "locks", "semaphores", "ostep", "hệ điều hành"]
+
+[[sources]]
+id = "bryant_ohallaron_2015_csapp"
+domain = "operating_systems_networks"
+language = "en"
+type = "book"
+authors = ["Bryant, R. E.", "O'Hallaron, D. R."]
+year = 2015
+title = "Computer Systems: A Programmer's Perspective"
+edition = "3rd ed."
+publisher = "Pearson"
+isbn = "978-0-13-409266-9"
+doi = ""
+keywords = ["computer systems", "memory hierarchy", "x86-64", "linking", "virtual memory", "network programming", "csapp", "kiến trúc máy tính"]
+
+# ==============================================================================
+# 6. DATABASES & SOFTWARE ENGINEERING (7 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "silberschatz_2019_db"
+domain = "databases_software_eng"
+language = "en"
+type = "book"
+authors = ["Silberschatz, A.", "Korth, H. F.", "Sudarshan, S."]
+year = 2019
+title = "Database System Concepts"
+edition = "7th ed."
+publisher = "McGraw-Hill Education"
+isbn = "978-0-07-802215-9"
+doi = ""
+keywords = ["databases", "sql", "relational model", "normalization", "transactions", "acid", "indexing", "cơ sở dữ liệu", "chuẩn hóa", "giao dịch"]
+
+[[sources]]
+id = "elmasri_navathe_2015_db"
+domain = "databases_software_eng"
+language = "en"
+type = "book"
+authors = ["Elmasri, R.", "Navathe, S. B."]
+year = 2015
+title = "Fundamentals of Database Systems"
+edition = "7th ed."
+publisher = "Pearson"
+isbn = "978-0-13-397077-7"
+doi = ""
+keywords = ["database systems", "erd", "entity relationship", "relational algebra", "sql", "3nf", "bcnf", "cơ sở dữ liệu", "mô hình thực thể kết hợp"]
+
+[[sources]]
+id = "sommerville_2015_se"
+domain = "databases_software_eng"
+language = "en"
+type = "book"
+authors = ["Sommerville, I."]
+year = 2015
+title = "Software Engineering"
+edition = "10th ed."
+publisher = "Pearson"
+isbn = "978-0-13-394303-0"
+doi = ""
+keywords = ["software engineering", "requirements engineering", "srs", "agile", "software architecture", "software testing", "công nghệ phần mềm", "đặc tả yêu cầu", "kiểm thử"]
+
+[[sources]]
+id = "pressman_maxim_2020_se"
+domain = "databases_software_eng"
+language = "en"
+type = "book"
+authors = ["Pressman, R. S.", "Maxim, B. R."]
+year = 2020
+title = "Software Engineering: A Practitioner's Approach"
+edition = "9th ed."
+publisher = "McGraw-Hill Education"
+isbn = "978-1-259-87297-6"
+doi = ""
+keywords = ["software engineering", "uml", "use case", "quality assurance", "testing", "project management", "công nghệ phần mềm", "phân tích thiết kế hệ thống"]
+
+[[sources]]
+id = "kleppmann_2017_ddia"
+domain = "databases_software_eng"
+language = "en"
+type = "book"
+authors = ["Kleppmann, M."]
+year = 2017
+title = "Designing Data-Intensive Applications: The Big Ideas Behind Reliable, Scalable, and Maintainable Systems"
+edition = ""
+publisher = "O'Reilly Media"
+isbn = "978-1-4493-7332-0"
+doi = ""
+keywords = ["distributed systems", "data systems", "replication", "partitioning", "consistency", "transactions", "stream processing", "hệ thống phân tán", "cơ sở dữ liệu"]
+
+[[sources]]
+id = "gamma_1994_gof"
+domain = "databases_software_eng"
+language = "en"
+type = "book"
+authors = ["Gamma, E.", "Helm, R.", "Johnson, R.", "Vlissides, J."]
+year = 1994
+title = "Design Patterns: Elements of Reusable Object-Oriented Software"
+edition = ""
+publisher = "Addison-Wesley"
+isbn = "978-0-201-63361-0"
+doi = ""
+keywords = ["design patterns", "object-oriented design", "software architecture", "gof", "mẫu thiết kế", "hướng đối tượng"]
+
+[[sources]]
+id = "martin_2017_clean_arch"
+domain = "databases_software_eng"
+language = "en"
+type = "book"
+authors = ["Martin, R. C."]
+year = 2017
+title = "Clean Architecture: A Craftsman's Guide to Software Structure and Design"
+edition = ""
+publisher = "Prentice Hall"
+isbn = "978-0-13-449416-6"
+doi = ""
+keywords = ["clean architecture", "solid principles", "software architecture", "component design", "kiến trúc phần mềm", "nguyên lý solid"]
+
+# ==============================================================================
+# 7. MACHINE LEARNING & AI (7 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "james_2021_islr"
+domain = "machine_learning_ai"
+language = "en"
+type = "book"
+authors = ["James, G.", "Witten, D.", "Hastie, T.", "Tibshirani, R."]
+year = 2021
+title = "An Introduction to Statistical Learning: with Applications in R"
+edition = "2nd ed."
+publisher = "Springer"
+isbn = "978-1-0716-1417-4"
+doi = ""
+keywords = ["statistical learning", "machine learning", "linear regression", "classification", "cross-validation", "ridge", "lasso", "random forest", "học máy", "hồi quy"]
+
+[[sources]]
+id = "hastie_2009_esl"
+domain = "machine_learning_ai"
+language = "en"
+type = "book"
+authors = ["Hastie, T.", "Tibshirani, R.", "Friedman, J."]
+year = 2009
+title = "The Elements of Statistical Learning: Data Mining, Inference, and Prediction"
+edition = "2nd ed."
+publisher = "Springer"
+isbn = "978-0-387-84857-0"
+doi = ""
+keywords = ["statistical learning", "data mining", "boosting", "svm", "model selection", "regularization", "học thống kê", "khai phá dữ liệu"]
+
+[[sources]]
+id = "bishop_2006_prml"
+domain = "machine_learning_ai"
+language = "en"
+type = "book"
+authors = ["Bishop, C. M."]
+year = 2006
+title = "Pattern Recognition and Machine Learning"
+edition = ""
+publisher = "Springer"
+isbn = "978-0-387-31073-2"
+doi = ""
+keywords = ["pattern recognition", "machine learning", "bayesian inference", "graphical models", "kernel methods", "pca", "nhận dạng mẫu", "học máy"]
+
+[[sources]]
+id = "goodfellow_2016_dl"
+domain = "machine_learning_ai"
+language = "en"
+type = "book"
+authors = ["Goodfellow, I.", "Bengio, Y.", "Courville, A."]
+year = 2016
+title = "Deep Learning"
+edition = ""
+publisher = "The MIT Press"
+isbn = "978-0-262-03561-3"
+doi = ""
+keywords = ["deep learning", "neural networks", "cnn", "rnn", "backpropagation", "regularization", "optimization", "học sâu", "mạng nơ-ron"]
+
+[[sources]]
+id = "russell_norvig_2020_aima"
+domain = "machine_learning_ai"
+language = "en"
+type = "book"
+authors = ["Russell, S. J.", "Norvig, P."]
+year = 2020
+title = "Artificial Intelligence: A Modern Approach"
+edition = "4th ed."
+publisher = "Pearson"
+isbn = "978-0-13-461099-3"
+doi = ""
+keywords = ["artificial intelligence", "search", "knowledge representation", "probabilistic reasoning", "reinforcement learning", "nlp", "trí tuệ nhân tạo"]
+
+[[sources]]
+id = "geron_2022_homl"
+domain = "machine_learning_ai"
+language = "en"
+type = "book"
+authors = ["Géron, A."]
+year = 2022
+title = "Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow"
+edition = "3rd ed."
+publisher = "O'Reilly Media"
+isbn = "978-1-098-12597-4"
+doi = ""
+keywords = ["machine learning", "scikit-learn", "tensorflow", "keras", "transformers", "gradient boosting", "học máy ứng dụng"]
+
+[[sources]]
+id = "murphy_2022_pml"
+domain = "machine_learning_ai"
+language = "en"
+type = "book"
+authors = ["Murphy, K. P."]
+year = 2022
+title = "Probabilistic Machine Learning: An Introduction"
+edition = ""
+publisher = "The MIT Press"
+isbn = "978-0-262-04682-4"
+doi = ""
+keywords = ["probabilistic machine learning", "bayesian", "logistic regression", "deep neural networks", "uncertainty", "học máy xác suất"]
+
+# ==============================================================================
+# 8. POLITICAL THEORY & LAW VIETNAM (9 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "bogddt_2021_triet"
+domain = "political_theory_vn"
+language = "vi"
+type = "book"
+authors = ["Bộ Giáo dục và Đào tạo"]
+year = 2021
+title = "Giáo trình Triết học Mác - Lênin (Dành cho bậc đại học hệ không chuyên lý luận chính trị)"
+edition = ""
+publisher = "NXB Chính trị quốc gia Sự thật"
+isbn = "978-604-57-6594-4"
+doi = ""
+keywords = ["triết học mác - lênin", "chủ nghĩa duy vật biện chứng", "quy luật lượng chất", "phép biện chứng duy vật", "tiểu luận triết học", "lý luận chính trị"]
+
+[[sources]]
+id = "bogddt_2021_ktct"
+domain = "political_theory_vn"
+language = "vi"
+type = "book"
+authors = ["Bộ Giáo dục và Đào tạo"]
+year = 2021
+title = "Giáo trình Kinh tế chính trị Mác - Lênin (Dành cho bậc đại học hệ không chuyên lý luận chính trị)"
+edition = ""
+publisher = "NXB Chính trị quốc gia Sự thật"
+isbn = "978-604-57-6588-3"
+doi = ""
+keywords = ["kinh tế chính trị mác - lênin", "hàng hóa", "giá trị thặng dư", "kinh tế thị trường định hướng xã hội chủ nghĩa", "hội nhập kinh tế quốc tế", "lý luận chính trị"]
+
+[[sources]]
+id = "bogddt_2021_cnxhkh"
+domain = "political_theory_vn"
+language = "vi"
+type = "book"
+authors = ["Bộ Giáo dục và Đào tạo"]
+year = 2021
+title = "Giáo trình Chủ nghĩa xã hội khoa học (Dành cho bậc đại học hệ không chuyên lý luận chính trị)"
+edition = ""
+publisher = "NXB Chính trị quốc gia Sự thật"
+isbn = "978-604-57-6586-9"
+doi = ""
+keywords = ["chủ nghĩa xã hội khoa học", "giai cấp công nhân", "dân chủ xã hội chủ nghĩa", "nhà nước pháp quyền", "gia đình", "dân tộc", "tôn giáo"]
+
+[[sources]]
+id = "bogddt_2021_tthcm"
+domain = "political_theory_vn"
+language = "vi"
+type = "book"
+authors = ["Bộ Giáo dục và Đào tạo"]
+year = 2021
+title = "Giáo trình Tư tưởng Hồ Chí Minh (Dành cho bậc đại học hệ không chuyên lý luận chính trị)"
+edition = ""
+publisher = "NXB Chính trị quốc gia Sự thật"
+isbn = "978-604-57-6592-0"
+doi = ""
+keywords = ["tư tưởng hồ chí minh", "độc lập dân tộc", "đại đoàn kết toàn dân tộc", "đạo đức cách mạng", "văn hóa", "con người"]
+
+[[sources]]
+id = "bogddt_2021_lsd"
+domain = "political_theory_vn"
+language = "vi"
+type = "book"
+authors = ["Bộ Giáo dục và Đào tạo"]
+year = 2021
+title = "Giáo trình Lịch sử Đảng Cộng sản Việt Nam (Dành cho bậc đại học hệ không chuyên lý luận chính trị)"
+edition = ""
+publisher = "NXB Chính trị quốc gia Sự thật"
+isbn = "978-604-57-6590-6"
+doi = ""
+keywords = ["lịch sử đảng cộng sản việt nam", "đổi mới", "cách mạng tháng tám", "công nghiệp hóa", "hiện đại hóa", "lý luận chính trị"]
+
+[[sources]]
+id = "dcsvn_2021_vk13_t1"
+domain = "political_theory_vn"
+language = "vi"
+type = "document"
+authors = ["Đảng Cộng sản Việt Nam"]
+year = 2021
+title = "Văn kiện Đại hội đại biểu toàn quốc lần thứ XIII, Tập I"
+edition = ""
+publisher = "NXB Chính trị quốc gia Sự thật"
+isbn = "978-604-57-6616-3"
+doi = ""
+keywords = ["văn kiện đại hội xiii", "đảng cộng sản việt nam", "chuyển đổi số", "phát triển đất nước", "chiến lược phát triển kinh tế xã hội"]
+
+[[sources]]
+id = "dcsvn_2021_vk13_t2"
+domain = "political_theory_vn"
+language = "vi"
+type = "document"
+authors = ["Đảng Cộng sản Việt Nam"]
+year = 2021
+title = "Văn kiện Đại hội đại biểu toàn quốc lần thứ XIII, Tập II"
+edition = ""
+publisher = "NXB Chính trị quốc gia Sự thật"
+isbn = "978-604-57-6617-0"
+doi = ""
+keywords = ["văn kiện đại hội xiii", "đảng cộng sản việt nam", "xây dựng đảng", "nhà nước pháp quyền", "cải cách hành chính"]
+
+[[sources]]
+id = "quochoi_2019_bll"
+domain = "political_theory_vn"
+language = "vi"
+type = "document"
+authors = ["Quốc hội nước Cộng hòa xã hội chủ nghĩa Việt Nam"]
+year = 2019
+title = "Bộ luật Lao động số 45/2019/QH14"
+edition = ""
+publisher = "Cơ sở dữ liệu quốc gia về văn bản pháp luật"
+isbn = ""
+doi = ""
+keywords = ["bộ luật lao động", "pháp luật đại cương", "hợp đồng lao động", "tranh chấp lao động", "văn bản pháp luật", "case study pháp lý"]
+
+[[sources]]
+id = "quochoi_2020_ldn"
+domain = "political_theory_vn"
+language = "vi"
+type = "document"
+authors = ["Quốc hội nước Cộng hòa xã hội chủ nghĩa Việt Nam"]
+year = 2020
+title = "Luật Doanh nghiệp số 59/2020/QH14"
+edition = ""
+publisher = "Cơ sở dữ liệu quốc gia về văn bản pháp luật"
+isbn = ""
+doi = ""
+keywords = ["luật doanh nghiệp", "công ty cổ phần", "công ty tnhh", "quản trị doanh nghiệp", "văn bản pháp luật", "case study luật"]
+
+# ==============================================================================
+# 9. RESEARCH METHODOLOGY & STANDARDS (7 nguồn)
+# ==============================================================================
+
+[[sources]]
+id = "apa_2020_manual7"
+domain = "research_methodology_standards"
+language = "en"
+type = "standard"
+authors = ["American Psychological Association"]
+year = 2020
+title = "Publication Manual of the American Psychological Association"
+edition = "7th ed."
+publisher = "American Psychological Association"
+isbn = "978-1-4338-3216-1"
+doi = ""
+keywords = ["apa 7", "citation style", "jars", "academic writing", "statistical reporting", "trích dẫn apa", "chuẩn học thuật"]
+
+[[sources]]
+id = "iso_2019_80000_2"
+domain = "research_methodology_standards"
+language = "en"
+type = "standard"
+authors = ["International Organization for Standardization"]
+year = 2019
+title = "ISO 80000-2:2019 Quantities and units - Part 2: Mathematics"
+edition = ""
+publisher = "International Organization for Standardization"
+isbn = ""
+doi = ""
+keywords = ["iso 80000-2", "mathematical symbols", "notation", "units", "upright operators", "ký hiệu toán học", "tiêu chuẩn quốc tế"]
+
+[[sources]]
+id = "iso_ieee_2018_29148"
+domain = "research_methodology_standards"
+language = "en"
+type = "standard"
+authors = ["ISO/IEC/IEEE"]
+year = 2018
+title = "ISO/IEC/IEEE 29148:2018 Systems and software engineering - Life cycle processes - Requirements engineering"
+edition = ""
+publisher = "IEEE"
+isbn = ""
+doi = "10.1109/IEEESTD.2018.8559686"
+keywords = ["iso 29148", "ieee", "srs", "requirements engineering", "traceability", "đặc tả yêu cầu phần mềm", "truy vết yêu cầu"]
+
+[[sources]]
+id = "page_2021_prisma"
+domain = "research_methodology_standards"
+language = "en"
+type = "document"
+authors = ["Page, M. J.", "McKenzie, J. E.", "Bossuyt, P. M.", "Boutron, I.", "Hoffmann, T. C.", "Mulrow, C. D.", "Shamseer, L.", "Tetzlaff, J. M.", "Akl, E. A.", "Brennan, S. E.", "Chou, R.", "Glanville, J.", "Grimshaw, J. M.", "Hróbjartsson, A.", "Lalu, M. M.", "Li, T.", "Loder, E. W.", "Mayo-Wilson, E.", "McDonald, S.", "McGuinness, L. A.", "Stewart, L. A.", "Thomas, J.", "Tricco, A. C.", "Welch, V. A.", "Whiting, P.", "Moher, D."]
+year = 2021
+title = "The PRISMA 2020 statement: An updated guideline for reporting systematic reviews"
+edition = ""
+publisher = "BMJ"
+isbn = ""
+doi = "10.1136/bmj.n71"
+keywords = ["prisma", "prisma 2020", "systematic review", "literature review", "flow diagram", "tổng quan tài liệu hệ thống", "sàng lọc tài liệu"]
+
+[[sources]]
+id = "creswell_2023_rd"
+domain = "research_methodology_standards"
+language = "en"
+type = "book"
+authors = ["Creswell, J. W.", "Creswell, J. D."]
+year = 2023
+title = "Research Design: Qualitative, Quantitative, and Mixed Methods Approaches"
+edition = "6th ed."
+publisher = "SAGE Publications"
+isbn = "978-1-0718-1794-0"
+doi = ""
+keywords = ["research design", "qualitative", "quantitative", "mixed methods", "methodology", "thiết kế nghiên cứu", "phương pháp nghiên cứu khoa học"]
+
+[[sources]]
+id = "yin_2018_casestudy"
+domain = "research_methodology_standards"
+language = "en"
+type = "book"
+authors = ["Yin, R. K."]
+year = 2018
+title = "Case Study Research and Applications: Design and Methods"
+edition = "6th ed."
+publisher = "SAGE Publications"
+isbn = "978-1-5063-3616-9"
+doi = ""
+keywords = ["case study", "research methods", "qualitative research", "business case", "nghiên cứu tình huống", "phương pháp nghiên cứu"]
+
+[[sources]]
+id = "vu_cao_dam_2005_ppnc"
+domain = "research_methodology_standards"
+language = "vi"
+type = "book"
+authors = ["Vũ Cao Đàm"]
+year = 2005
+title = "Phương pháp luận nghiên cứu khoa học"
+edition = "Tái bản lần thứ 11"
+publisher = "NXB Khoa học và Kỹ thuật"
+isbn = ""
+doi = ""
+keywords = ["phương pháp luận nghiên cứu khoa học", "đề tài nghiên cứu", "giả thuyết khoa học", "khóa luận tốt nghiệp", "research methodology"]

@@ -1,13 +1,13 @@
 {
   "name": "thesis",
   "displayName": "Thesis",
-  "version": "1.3.0",
-  "description": "Soạn thảo, kiểm chứng và xuất PDF chuẩn học thuật cho tiểu luận lý luận, báo cáo thực hành/lab, đồ án phần mềm, báo cáo thực tập, NCKH, bài giải toán/STEM, bài thi mạng và phiếu trả lời tự luận; tích hợp OMML, trích dẫn APA 7/IEEE, xóa vết AI và kiểm định .docx/.pdf tự động.",
+  "version": "2.0.0",
+  "description": "Bộ công cụ học thuật Thesis v2.0 hỗ trợ đầy đủ 13 loại tài liệu Word/PDF với cổng luật bắt buộc (mandatory_rules.toml, 12 nhóm check_docx), phân tích đề có điểm tin cậy log-odds và lọc bằng chứng MMR, trình biên dịch LaTeX sang OMML, động cơ hình học 2D/3D nét đứt, động cơ hồi quy OLS kèm kiểm định chéo LOOCV/K-Fold và dự phòng Huber/RANSAC/Ridge, kho 40+ nguồn chuẩn xác minh ISBN/DOI (APA 7/IEEE), 6 mẫu báo cáo chuẩn hóa và xuất PDF bảo vệ Word COM kèm kiểm chứng chéo.",
   "logo": "assets/logo.svg",
   "author": "tanbaycu",
   "suggestedPrompts": [
-    "Viết tiểu luận / báo cáo đồ án hoặc báo cáo cuối kỳ chuẩn mẫu khoa/trường và xuất PDF sạch vết AI",
-    "Làm báo cáo thực hành lab, bài thi mạng hoặc phiếu trả lời tự luận gọn như SV000001.docx",
-    "Kiểm tra, sửa lỗi định dạng/trích dẫn APA 7-IEEE, xóa vết AI và xuất lại PDF cho báo cáo này"
+    "Viết báo cáo đồ án, tiểu luận hoặc khóa luận chuẩn 13 loại học thuật với LaTeX-OMML, kiểm định 12 nhóm và xuất PDF sạch vết AI",
+    "Phân tích dữ liệu hồi quy tuyến tính kèm kiểm định chéo LOOCV/K-Fold, vẽ biểu đồ 95% CI/PI và hình minh họa 2D/3D chuẩn khoa/trường",
+    "Chấm điểm tin cậy đề bài và rubric, kiểm tra trích dẫn APA 7/IEEE song ánh, xóa vết AI và đối chiếu chéo DOCX-PDF"
   ]
 }

@@ -1,0 +1,602 @@
+"""
+Bộ kiểm thử đơn vị cho module intake_confidence.py.
+
+Bao phủ:
+- Gộp điểm tin cậy Bayesian log-odds (cắt biên, tăng cường, phạt mâu thuẫn).
+- Cổng chọn lọc 3 tầng InformationGate và quy tắc chặn cứng số liệu/trích dẫn chưa xác minh.
+- Nhận diện thể loại (softmax top-3 trên 13 genre_id) với tiểu luận, hồi quy, mạng máy tính, NCKH IMRaD.
+- Kiểm toán tổng điểm rubric (khớp checksum vs lệch checksum, đối chiếu chéo).
+- Phát hiện trang PDF có hình vẽ vector/ảnh cần soi PNG (tin cậy text < 0.45).
+- Trích thông số định dạng XML/văn bản và bắt mâu thuẫn chéo.
+- Chọn lọc bằng chứng tinh gọn MMR (khử trùng lặp, tôn trọng ngân sách max_words, fallback BoW).
+- Giao diện CLI và tính tuần tự hóa JSON của IntakeReport.
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+
+import docx
+from docx.shared import Cm, Pt
+import fitz
+
+SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import intake_confidence as ic
+
+
+def _create_sample_docx(
+    path: pathlib.Path,
+    paragraphs: list[str],
+    table_rows: list[list[str]] | None = None,
+    font_name: str = "Times New Roman",
+    font_size_pt: float = 13.0,
+    line_spacing: float = 1.3,
+    margins_cm: tuple[float, float, float, float] = (2.5, 2.5, 3.0, 2.0),
+) -> pathlib.Path:
+    """Tạo tệp .docx kiểm thử có cấu hình XML khổ A4, lề, font và bảng tùy chọn."""
+    document = docx.Document()
+    section = document.sections[0]
+    section.page_width = Cm(21.0)
+    section.page_height = Cm(29.7)
+    section.top_margin = Cm(margins_cm[0])
+    section.bottom_margin = Cm(margins_cm[1])
+    section.left_margin = Cm(margins_cm[2])
+    section.right_margin = Cm(margins_cm[3])
+
+    normal = document.styles["Normal"]
+    normal.font.name = font_name
+    normal.font.size = Pt(font_size_pt)
+    normal.paragraph_format.line_spacing = line_spacing
+
+    for text in paragraphs:
+        para = document.add_paragraph()
+        para.paragraph_format.line_spacing = line_spacing
+        run = para.add_run(text)
+        run.font.name = font_name
+        run.font.size = Pt(font_size_pt)
+
+    if table_rows:
+        table = document.add_table(rows=len(table_rows), cols=len(table_rows[0]))
+        for r_idx, row_vals in enumerate(table_rows):
+            for c_idx, cell_val in enumerate(row_vals):
+                table.cell(r_idx, c_idx).text = cell_val
+
+    document.save(str(path))
+    return path
+
+
+def _create_pdf_with_vector_diagram(path: pathlib.Path) -> pathlib.Path:
+    """Tạo PDF 2 trang: trang 1 chỉ có chữ số rõ, trang 2 có sơ đồ hình học vector phức tạp."""
+    pdf = fitz.open()
+    try:
+        # Trang 1: văn bản số thuần không hình vẽ
+        p1 = pdf.new_page(width=595, height=842)
+        p1.insert_text(
+            (72, 72),
+            "BAO CAO PHAN TICH DU LIEU VA HOI QUY TUYEN TINH\n"
+            "Linear regression, OLS, R-squared, RMSE, ANOVA, VIF, residuals.\n"
+            "Yeu cau trinh bay: kho giay A4, font Times New Roman 13pt, trich dan APA 7.\n"
+            "Tong diem: 10 diem\n"
+            "Cau 1 (4.0 diem): Xay dung mo hinh hoi quy tuyen tinh OLS.\n"
+            "Cau 2 (6.0 diem): Kiem dinh gia thuyet, VIF va danh gia phan du.\n",
+            fontsize=11,
+        )
+
+        # Trang 2: hình vẽ hình học vector (hình tròn, tam giác cạnh chéo, mũi tên, nhãn mạch)
+        p2 = pdf.new_page(width=595, height=842)
+        p2.insert_text((72, 72), "Hinh 1: So do hinh hoc va mach dien Kirchhoff (+12V, R1, R2)", fontsize=11)
+        shape = p2.new_shape()
+        shape.draw_circle((220, 260), 65)
+        shape.draw_line((120, 380), (320, 180))
+        shape.draw_line((320, 180), (420, 380))
+        shape.draw_line((120, 380), (420, 380))
+        shape.draw_rect(fitz.Rect(240, 230, 300, 290))
+        shape.finish(color=(0, 0, 0), width=1.5)
+        shape.commit()
+        p2.insert_text((195, 265), "(+) 12V (-)", fontsize=10)
+
+        pdf.save(str(path))
+    finally:
+        pdf.close()
+    return path
+
+
+def _create_pdf_with_embedded_image(path: pathlib.Path) -> pathlib.Path:
+    """Tạo PDF có ảnh raster nhúng để kiểm tra phát hiện page.get_images()."""
+    pdf = fitz.open()
+    try:
+        page = pdf.new_page(width=595, height=842)
+        page.insert_text((72, 72), "Trang de thi mang may tinh co so do topology dinh kem.", fontsize=11)
+        # Sinh ảnh PNG đơn giản 64x64 trong bộ nhớ bằng fitz.Pixmap
+        pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 64, 64), 0)
+        pix.set_rect(pix.irect, (40, 120, 200))
+        png_bytes = pix.tobytes("png")
+        page.insert_image(fitz.Rect(72, 120, 260, 260), stream=png_bytes)
+        pdf.save(str(path))
+    finally:
+        pdf.close()
+    return path
+
+
+class TestBayesianPoolingAndGate(unittest.TestCase):
+    """Kiểm thử mô hình Bayesian log-odds và cổng chọn lọc 3 tầng."""
+
+    def test_combine_evidence_scores_properties(self) -> None:
+        # Tín hiệu đơn trọng số 1 phải hoàn trả đúng xác suất gốc
+        self.assertAlmostEqual(ic.combine_evidence_scores([(0.85, 1.0)]), 0.85, places=5)
+        self.assertEqual(ic.combine_evidence_scores([]), 0.5)
+
+        # Nhiều tín hiệu đồng thuận làm tăng điểm tin cậy
+        base = ic.combine_evidence_scores([(0.80, 1.0)])
+        boosted = ic.combine_evidence_scores([(0.80, 1.0), (0.85, 0.8)])
+        self.assertGreater(boosted, base)
+
+        # Tín hiệu mâu thuẫn (p < 0.5) làm giảm mạnh điểm tin cậy
+        penalized = ic.combine_evidence_scores([(0.90, 0.8), (0.12, 1.4)])
+        self.assertLess(penalized, 0.50)
+
+        # Cắt biên an toàn không sinh inf / NaN ở cực trị 0.0 và 1.0
+        high_extreme = ic.combine_evidence_scores([(1.0, 10.0), (1.0, 10.0)])
+        low_extreme = ic.combine_evidence_scores([(0.0, 10.0), (0.0, 10.0)])
+        self.assertGreater(high_extreme, 0.9999)
+        self.assertLessEqual(high_extreme, 1.0)
+        self.assertLess(low_extreme, 0.0001)
+        self.assertGreaterEqual(low_extreme, 0.0)
+
+    def test_information_gate_three_tiers_and_hard_unverified_block(self) -> None:
+        gate = ic.InformationGate(auto_threshold=0.85, confirm_threshold=0.55)
+
+        self.assertEqual(gate.classify(0.92), ic.TIER_AUTO_ACCEPT)
+        self.assertEqual(gate.classify(0.70), ic.TIER_NEEDS_CONFIRMATION)
+        self.assertEqual(gate.classify(0.40), ic.TIER_REJECT_OR_HOLD)
+
+        # Chặn cứng: unverified_external=True không bao giờ được AUTO_ACCEPT
+        self.assertEqual(gate.classify(0.99, unverified_external=True), ic.TIER_NEEDS_CONFIRMATION)
+        self.assertEqual(gate.classify(0.30, unverified_external=True), ic.TIER_REJECT_OR_HOLD)
+
+        with self.assertRaises(ValueError):
+            ic.InformationGate(auto_threshold=0.50, confirm_threshold=0.80)
+
+        claims = [
+            {
+                "claim_id": "c_verified_num",
+                "text": "Mô hình đạt R^2 = 0.89 và RMSE = 1.42 trên tập kiểm thử.",
+                "confidence": 0.93,
+                "verified_source": True,
+                "source": "results.docx",
+            },
+            {
+                "claim_id": "c_unverified_num",
+                "text": "Tỷ lệ tăng trưởng đạt 42.5% trong năm 2025.",
+                "confidence": 0.96,
+                "verified_source": False,
+            },
+            {
+                "claim_id": "c_unverified_citation",
+                "text": "Theo nghiên cứu trước (Nguyen, 2023), độ chính xác tăng 18% [citation needed].",
+                "confidence": 0.95,
+                "has_citation": True,
+                "unverified_external": True,
+            },
+            {
+                "claim_id": "c_low_conf",
+                "text": "Nhãn mờ đọc từ sơ đồ cho thấy điện áp 15V.",
+                "confidence": 0.32,
+                "verified_source": False,
+            },
+            {
+                "claim_id": "c_mid_conf",
+                "text": "Đề xuất chia báo cáo thành 4 mục chính.",
+                "confidence": 0.72,
+                "verified_source": True,
+                "source": "prompt.txt",
+            },
+        ]
+
+        gated = gate.filter_claims(claims)
+        accepted_ids = {c["claim_id"] for c in gated["accepted"]}
+        confirm_ids = {c["claim_id"] for c in gated["needs_confirmation"]}
+        rejected_ids = {c["claim_id"] for c in gated["rejected"]}
+
+        self.assertEqual(accepted_ids, {"c_verified_num"})
+        self.assertIn("c_unverified_num", confirm_ids)
+        self.assertIn("c_unverified_citation", confirm_ids)
+        self.assertIn("c_mid_conf", confirm_ids)
+        self.assertEqual(rejected_ids, {"c_low_conf"})
+        self.assertEqual(gated["summary"]["blocked_unverified_count"], 2)
+
+
+class TestGenreDetectionAndRules(unittest.TestCase):
+    """Kiểm thử nhận diện thể loại (softmax top-3) cho nhiều thể loại học thuật."""
+
+    def test_detect_multiple_academic_genres(self) -> None:
+        samples = {
+            "essay_political_social": (
+                "TIỂU LUẬN KINH TẾ CHÍNH TRỊ MÁC - LÊNIN\n"
+                "Đề tài: Quy luật giá trị thặng dư trong nền kinh tế thị trường định hướng xã hội chủ nghĩa.\n"
+                "Yêu cầu: Trình bày cơ sở lý luận chính trị, phân tích quy luật và liên hệ thực tiễn sinh viên.\n"
+                "Trích dẫn chuẩn APA 7, độ dài từ 10 đến 15 trang."
+            ),
+            "data_regression_report": (
+                "BÁO CÁO PHÂN TÍCH DỮ LIỆU VÀ HỒI QUY TUYẾN TÍNH ĐA BIẾN\n"
+                "Xây dựng mô hình Ordinary Least Squares (OLS), báo cáo R-squared, Adjusted R-squared, "
+                "RMSE, bảng ANOVA, kiểm định p-value, kiểm tra đa cộng tuyến VIF, phương sai thay đổi "
+                "và phân tích phần dư (residuals) kèm khoảng tin cậy 95%."
+            ),
+            "network_exam": (
+                "BÀI THI THỰC HÀNH MẠNG MÁY TÍNH\n"
+                "Yêu cầu chia mạng con bằng kỹ thuật VLSM và FLSM, lập bảng địa chỉ IP, Subnet Mask, "
+                "Default Gateway, cấu hình định tuyến động OSPF, RIPv2, VLAN và ACL trên Cisco Packet Tracer."
+            ),
+            "research_imrad": (
+                "BÁO CÁO ĐỀ TÀI NGHIÊN CỨU KHOA HỌC SINH VIÊN (CHUẨN IMRaD)\n"
+                "Cấu trúc bắt buộc: Abstract (Tóm tắt nghiên cứu), Mở đầu, Tổng quan nghiên cứu, "
+                "Phương pháp thực nghiệm (Experimental setup), Kết quả và thảo luận (Results and Discussion), "
+                "so sánh baseline và ablation study kiểm chứng giả thuyết nghiên cứu."
+            ),
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = pathlib.Path(tmpdir)
+            for expected_genre, content in samples.items():
+                fp = base / f"{expected_genre}.txt"
+                fp.write_text(content, encoding="utf-8")
+                report = ic.analyze_intake([str(fp)])
+
+                dg = report["detected_genre"]
+                self.assertEqual(
+                    dg["value"],
+                    expected_genre,
+                    f"Nhận diện sai thể loại: mong đợi {expected_genre}, nhận được {dg}",
+                )
+                self.assertEqual(dg["tier"], ic.TIER_AUTO_ACCEPT)
+                self.assertEqual(len(dg["top_candidates"]), 3)
+                # Kiểm tra tính chất xác suất hậu nghiệm softmax top-3
+                probs = [c["probability"] for c in dg["top_candidates"]]
+                self.assertEqual(probs, sorted(probs, reverse=True))
+                self.assertLessEqual(sum(probs), 1.0001)
+                self.assertEqual(dg["top_candidates"][0]["genre_id"], expected_genre)
+                for cand in dg["top_candidates"]:
+                    self.assertIn(cand["genre_id"], ic.CANONICAL_GENRES)
+
+    def test_custom_mandatory_rules_toml_loading(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = pathlib.Path(tmpdir)
+            toml_path = base / "mandatory_rules.toml"
+            toml_path.write_text(
+                '[genres.case_study_econ_biz]\n'
+                'display_name = "Case Study Custom"\n'
+                'recommended_profile = "A"\n'
+                'keywords = ["ma tran ansoff", "phan tich chuoi gia tri porter", "tinh huong nganh ban le"]\n',
+                encoding="utf-8",
+            )
+            doc_path = base / "case.txt"
+            doc_path.write_text(
+                "Đề bài áp dụng ma tran ansoff và phan tich chuoi gia tri porter cho tinh huong nganh ban le.",
+                encoding="utf-8",
+            )
+            report = ic.build_intake_report([str(doc_path)], rules_path=str(toml_path)).to_dict()
+            self.assertEqual(report["detected_genre"]["value"], "case_study_econ_biz")
+            self.assertTrue(
+                any("mandatory_rules.toml" in r for r in report["detected_genre"]["reasons"])
+            )
+
+
+class TestRubricAuditAndFormatting(unittest.TestCase):
+    """Kiểm thử đối chiếu tổng điểm rubric khớp vs lệch và trích xuất thông số định dạng."""
+
+    def test_rubric_checksum_match_vs_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = pathlib.Path(tmpdir)
+
+            # Trường hợp 1: Bảng .docx có tổng khớp 10.0 == 10.0 + đối chiếu chéo với đề
+            rubric_match_docx = _create_sample_docx(
+                base / "rubric_match.docx",
+                paragraphs=["Bảng tiêu chí chấm điểm báo cáo đồ án phần mềm (Times New Roman 13pt, APA 7)."],
+                table_rows=[
+                    ["Tiêu chí", "Mô tả", "Điểm"],
+                    ["Đặc tả yêu cầu SRS", "Đủ Use Case và ERD", "2.5"],
+                    ["Kiến trúc và cài đặt", "Mã nguồn sạch, chạy đúng", "4.0"],
+                    ["Kiểm thử hệ thống", "Có bảng Test Case đầy đủ", "2.5"],
+                    ["Trình bày và trích dẫn", "Đúng mẫu báo cáo và APA 7", "1.0"],
+                    ["Tổng cộng", "", "10.0"],
+                ],
+            )
+            prompt_match_txt = base / "prompt_match.txt"
+            prompt_match_txt.write_text(
+                "ĐỒ ÁN PHẦN MỀM - HỆ THỐNG QUẢN LÝ THƯ VIỆN\n"
+                "Quy định: khổ giấy A4, font Times New Roman, cỡ chữ 13pt, giãn dòng 1.3, "
+                "lề trên 2.5cm, lề dưới 2.5cm, lề trái 3cm, lề phải 2cm, trích dẫn APA 7.\n"
+                "Đặt tên file nộp: SV000001_SV000002.pdf. Độ dài từ 15 đến 25 trang.\n"
+                "Thang điểm: 10 điểm\n"
+                "Phần 1 - Đặc tả yêu cầu SRS: 2.5 điểm\n"
+                "Phần 2 - Kiến trúc và cài đặt: 4.0 điểm\n"
+                "Phần 3 - Kiểm thử hệ thống: 2.5 điểm\n"
+                "Phần 4 - Trình bày và trích dẫn: 1.0 điểm\n",
+                encoding="utf-8",
+            )
+
+            report_match = ic.analyze_intake(
+                [str(prompt_match_txt)],
+                rubric_path=str(rubric_match_docx),
+            )
+            ra_match = report_match["rubric_audit"]
+            self.assertEqual(ra_match["status"], "MATCH")
+            self.assertTrue(ra_match["checksum_match"])
+            self.assertEqual(ra_match["computed_total"], 10.0)
+            self.assertEqual(ra_match["declared_total"], 10.0)
+            self.assertEqual(ra_match["delta"], 0.0)
+            self.assertEqual(ra_match["tier"], ic.TIER_AUTO_ACCEPT)
+            self.assertGreaterEqual(ra_match["confidence"], 0.90)
+            self.assertTrue(all(it["cross_verified"] for it in ra_match["items"]))
+
+            # Kiểm tra trích xuất đầy đủ các thông số định dạng và không bị nhầm 13pt thành điểm rubric
+            specs = report_match["formatting_specs"]
+            self.assertEqual(specs["paper_size"]["value"], "A4")
+            self.assertEqual(specs["font_family"]["value"], "Times New Roman")
+            self.assertEqual(specs["font_size_pt"]["value"], 13.0)
+            self.assertEqual(specs["line_spacing"]["value"], 1.3)
+            self.assertEqual(specs["citation_style"]["value"], "apa7")
+            self.assertEqual(specs["page_limit"]["value"], {"min_pages": 15, "max_pages": 25})
+            self.assertEqual(specs["filename_rule"]["value"], "SV000001_SV000002.pdf")
+            self.assertEqual(specs["margins"]["value"]["left_cm"], 3.0)
+
+            # Trường hợp 2: Lệch tổng điểm rubric (2.0 + 3.5 + 3.0 = 8.5 != 10.0)
+            prompt_mismatch = base / "prompt_mismatch.txt"
+            prompt_mismatch.write_text(
+                "BÀI TẬP ĐẠI SỐ TUYẾN TÍNH (Tổng điểm: 10 điểm)\n"
+                "Bài 1 (2.0 điểm): Khử Gauss giải hệ phương trình tuyến tính.\n"
+                "Bài 2 (3.5 điểm): Trực chuẩn hóa Gram-Schmidt.\n"
+                "Bài 3 (3.0 điểm): Chéo hóa ma trận và tìm trị riêng.\n",
+                encoding="utf-8",
+            )
+            report_mismatch = ic.analyze_intake([str(prompt_mismatch)])
+            ra_mis = report_mismatch["rubric_audit"]
+            self.assertEqual(ra_mis["status"], "MISMATCH")
+            self.assertFalse(ra_mis["checksum_match"])
+            self.assertEqual(ra_mis["computed_total"], 8.5)
+            self.assertEqual(ra_mis["declared_total"], 10.0)
+            self.assertEqual(ra_mis["delta"], -1.5)
+            self.assertEqual(ra_mis["tier"], ic.TIER_NEEDS_CONFIRMATION)
+            self.assertLess(ra_mis["confidence"], ra_match["confidence"])
+            self.assertTrue(
+                any(q["field"] == "rubric_audit" for q in report_mismatch["confirmation_questions"])
+            )
+
+    def test_formatting_conflict_triggers_needs_confirmation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = pathlib.Path(tmpdir)
+            tpl_docx = _create_sample_docx(
+                base / "template.docx",
+                paragraphs=["Mẫu báo cáo sử dụng Calibri 11pt."],
+                font_name="Calibri",
+                font_size_pt=11.0,
+            )
+            prompt_txt = base / "prompt.txt"
+            prompt_txt.write_text(
+                "Yêu cầu bài tiểu luận Triết học Mác - Lênin: font chữ Times New Roman, cỡ chữ 13pt.",
+                encoding="utf-8",
+            )
+            report = ic.analyze_intake([str(prompt_txt), str(tpl_docx)])
+            self.assertEqual(report["formatting_specs"]["font_family"]["tier"], ic.TIER_NEEDS_CONFIRMATION)
+            self.assertEqual(report["formatting_specs"]["font_size_pt"]["tier"], ic.TIER_NEEDS_CONFIRMATION)
+            q_fields = {q["field"] for q in report["confirmation_questions"]}
+            self.assertIn("formatting_specs.font_family", q_fields)
+            self.assertIn("formatting_specs.font_size_pt", q_fields)
+
+    def test_rubric_tong_quan_tai_lieu_not_mistaken_for_total_and_unverified_claim_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = pathlib.Path(tmpdir)
+            docx_path = _create_sample_docx(
+                base / "imrad_rubric.docx",
+                paragraphs=[
+                    "Báo cáo nghiên cứu khoa học chuẩn IMRaD (Abstract, Methodology, Results and Discussion).",
+                    "Tỷ lệ cải thiện hiệu năng đạt 37.5% theo ước tính sơ bộ [citation needed].",
+                ],
+                table_rows=[
+                    ["Tiêu chí đánh giá", "Điểm"],
+                    ["Tổng quan tài liệu", "2.5"],
+                    ["Phương pháp thực nghiệm", "3.5"],
+                    ["Kết quả và thảo luận", "4.0"],
+                    ["Tổng cộng", "10.0"],
+                ],
+            )
+            report = ic.analyze_intake([str(docx_path)])
+            ra = report["rubric_audit"]
+            self.assertEqual(ra["status"], "MATCH")
+            self.assertEqual(len(ra["items"]), 3)
+            self.assertEqual(ra["items"][0]["label"], "Tổng quan tài liệu")
+            self.assertEqual(ra["computed_total"], 10.0)
+            self.assertEqual(ra["declared_total"], 10.0)
+
+            # Câu có [citation needed] và số liệu 37.5% không được lọt vào accepted
+            accepted_texts = [c["text"] for c in report["gated_claims"]["accepted"]]
+            self.assertFalse(any("37.5%" in t for t in accepted_texts))
+
+
+class TestDiagramDetectionAndMMR(unittest.TestCase):
+    """Kiểm thử phát hiện trang PDF hình vẽ vector/ảnh và thuật toán lọc bằng chứng MMR."""
+
+    def test_pdf_vector_diagram_page_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pdf_path = _create_pdf_with_vector_diagram(pathlib.Path(tmpdir) / "exam_diagram.pdf")
+            report = ic.analyze_intake([str(pdf_path)], query="hồi quy tuyến tính OLS VIF", budget_words=200)
+
+            diagrams = report["diagram_pages_requiring_vision"]
+            self.assertEqual(len(diagrams), 1)
+            d = diagrams[0]
+            self.assertEqual(d["page"], 2)
+            self.assertTrue(d["requires_vision_png"])
+            self.assertLess(d["text_confidence"], 0.45)
+            self.assertEqual(d["tier"], ic.TIER_REJECT_OR_HOLD)
+            self.assertGreaterEqual(d["curve_count"], 1)
+            self.assertGreaterEqual(d["diagonal_line_count"], 2)
+
+            # Các đoạn trích từ trang 2 có sơ đồ (< 0.45) không được lọt vào selected_evidence
+            selected_pages = {c["page"] for c in report["selected_evidence"]}
+            self.assertNotIn(2, selected_pages)
+            self.assertIn(1, selected_pages)
+
+    def test_pdf_embedded_image_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pdf_path = _create_pdf_with_embedded_image(pathlib.Path(tmpdir) / "net_img.pdf")
+            report = ic.analyze_intake([str(pdf_path)])
+            diagrams = report["diagram_pages_requiring_vision"]
+            self.assertEqual(len(diagrams), 1)
+            self.assertEqual(diagrams[0]["page"], 1)
+            self.assertGreaterEqual(diagrams[0]["image_count"], 1)
+            self.assertLess(diagrams[0]["text_confidence"], 0.45)
+
+    def test_mmr_deduplication_confidence_floor_and_word_budget(self) -> None:
+        chunks = [
+            ic.EvidenceChunk(
+                chunk_id="c1",
+                text="Mô hình hồi quy tuyến tính OLS ước lượng tham số bằng cực tiểu hóa tổng bình phương phần dư.",
+                source="doc.pdf",
+                page=1,
+                has_numbers=False,
+                has_citation=False,
+                extraction_reliability=0.90,
+                confidence=0.92,
+            ),
+            ic.EvidenceChunk(
+                chunk_id="c1_dup",
+                text="Mô hình hồi quy tuyến tính OLS ước lượng tham số bằng cực tiểu hóa tổng bình phương phần dư.",
+                source="doc.pdf",
+                page=2,
+                has_numbers=False,
+                has_citation=False,
+                extraction_reliability=0.90,
+                confidence=0.91,
+            ),
+            ic.EvidenceChunk(
+                chunk_id="c2_diverse",
+                text="Kiểm định đa cộng tuyến VIF và biểu đồ phần dư kiểm tra giả định phương sai đồng nhất của OLS.",
+                source="doc.pdf",
+                page=3,
+                has_numbers=False,
+                has_citation=False,
+                extraction_reliability=0.90,
+                confidence=0.89,
+            ),
+            ic.EvidenceChunk(
+                chunk_id="c3_low_conf",
+                text="Hồi quy tuyến tính OLS đọc từ trang hình vẽ nhiễu cần kiểm tra PNG.",
+                source="doc.pdf",
+                page=4,
+                has_numbers=False,
+                has_citation=False,
+                extraction_reliability=0.25,
+                confidence=0.30,
+            ),
+            ic.EvidenceChunk(
+                chunk_id="c4_extra",
+                text="Báo cáo kết quả hồi quy cần kèm khoảng tin cậy 95% và chỉ số RMSE đánh giá sai số dự báo.",
+                source="doc.pdf",
+                page=5,
+                has_numbers=True,
+                has_citation=False,
+                extraction_reliability=0.90,
+                confidence=0.88,
+            ),
+        ]
+
+        # Ngân sách 45 từ: đủ cho ~2 đoạn đa dạng, phải loại bản trùng c1_dup và bản tin cậy thấp c3_low_conf
+        selected = ic.select_salient_evidence(
+            chunks=chunks,
+            query="hồi quy tuyến tính OLS VIF phần dư RMSE",
+            max_words=45,
+            min_confidence=0.55,
+            lambda_mmr=0.7,
+        )
+        selected_ids = [c.chunk_id for c in selected]
+        total_words = sum(len(c.text.split()) for c in selected)
+
+        self.assertLessEqual(total_words, 45)
+        self.assertNotIn("c3_low_conf", selected_ids)
+        self.assertFalse("c1" in selected_ids and "c1_dup" in selected_ids)
+        self.assertGreaterEqual(len(selected), 2)
+        self.assertTrue(all(c.relevance_score >= 0.0 for c in selected))
+
+        # Kiểm thử fallback Bag-of-Words cosine khi corpus cực ngắn (1 chunk)
+        short_selected = ic.select_salient_evidence(
+            chunks=[chunks[0]],
+            query="hồi quy OLS",
+            max_words=50,
+            min_confidence=0.55,
+        )
+        self.assertEqual(len(short_selected), 1)
+        self.assertGreater(short_selected[0].relevance_score, 0.0)
+
+
+class TestCLIAndSerialization(unittest.TestCase):
+    """Kiểm thử CLI intake_confidence.py và định dạng JSON đầu ra."""
+
+    def test_cli_json_out_and_confirmation_filter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = pathlib.Path(tmpdir)
+            md_path = base / "assignment.md"
+            md_path.write_text(
+                "# BÁO CÁO PHÂN TÍCH HỒI QUY TUYẾN TÍNH\n\n"
+                "Sử dụng OLS, R-squared, RMSE, ANOVA, VIF để đánh giá mô hình.\n"
+                "Định dạng: khổ giấy A4, font Times New Roman, cỡ chữ 13pt, trích dẫn APA 7.\n\n"
+                "| Tiêu chí | Điểm |\n"
+                "| --- | --- |\n"
+                "| Làm sạch dữ liệu | 2.0 |\n"
+                "| Mô hình hồi quy OLS | 5.0 |\n"
+                "| Kiểm định và thảo luận | 3.0 |\n"
+                "| Tổng cộng | 10.0 |\n",
+                encoding="utf-8",
+            )
+            out_json = base / "out" / "report.json"
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ic.main(
+                    [
+                        str(md_path),
+                        "--query",
+                        "mô hình hồi quy OLS và tiêu chí chấm điểm",
+                        "--budget-words",
+                        "120",
+                        "--json-out",
+                        str(out_json),
+                    ]
+                )
+
+            self.assertEqual(rc, 0)
+            self.assertTrue(out_json.is_file())
+            payload = json.loads(out_json.read_text(encoding="utf-8"))
+
+            for key in (
+                "inputs",
+                "detected_language",
+                "detected_genre",
+                "formatting_specs",
+                "rubric_audit",
+                "diagram_pages_requiring_vision",
+                "gated_claims",
+                "selected_evidence",
+                "confirmation_questions",
+            ):
+                self.assertIn(key, payload)
+
+            self.assertEqual(payload["detected_language"]["value"], "vi")
+            self.assertEqual(payload["detected_genre"]["value"], "data_regression_report")
+            self.assertEqual(payload["rubric_audit"]["status"], "MATCH")
+            # Mục đã AUTO_ACCEPT không xuất hiện trong confirmation_questions
+            q_fields = {q["field"] for q in payload["confirmation_questions"]}
+            self.assertNotIn("detected_genre", q_fields)
+            self.assertNotIn("rubric_audit", q_fields)
+
+
+if __name__ == "__main__":
+    unittest.main()
