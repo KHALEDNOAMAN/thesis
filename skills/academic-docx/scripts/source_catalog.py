@@ -11,11 +11,15 @@ Chức năng chính:
 from __future__ import annotations
 
 import argparse
+import json
 import pathlib
 import re
 import sys
 import tomllib
 import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
 from typing import Any
 
 DEFAULT_CATALOG_PATH = (
@@ -417,6 +421,142 @@ def verify_catalog(path: str | None = None) -> tuple[bool, dict[str, Any]]:
     return len(failures) == 0, report
 
 
+def _fetch_json_url(url: str, timeout: float = 5.0) -> dict[str, Any]:
+    """Gửi yêu cầu HTTP GET lịch sự bằng stdlib urllib.request (không thêm dependency ngoài)."""
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "ThesisAcademicStudio/1.2 (academic citation verification)",
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def _title_token_similarity(title_a: str, title_b: str) -> float:
+    ta = _tokenize_simple(title_a)
+    tb = _tokenize_simple(title_b)
+    if not ta or not tb:
+        return 0.0
+    inter = len(ta & tb)
+    return (2.0 * inter) / (len(ta) + len(tb))
+
+
+def verify_reference_online(entry: dict[str, Any], timeout: float = 5.0) -> dict[str, Any]:
+    """Xác minh trực tuyến một nguồn học thuật qua Crossref và OpenAlex (kèm kiểm tra cờ thu hồi).
+
+    Khắc phục điểm yếu khớp sai giáo trình khác tác giả: yêu cầu khớp cả họ tác giả/ISBN/DOI
+    lẫn độ tương đồng nhan đề (>= 0.70), đồng thời trả về trạng thái `offline_unavailable`
+    an toàn khi không có mạng hoặc bị giới hạn tốc độ API.
+    """
+    title = str(entry.get("title", "")).strip()
+    doi = str(entry.get("doi", "")).strip()
+    authors = [str(a).strip() for a in (entry.get("authors") or []) if str(a).strip()]
+    expected_surnames = {_strip_accents(_extract_surname(a).lower()) for a in authors if _extract_surname(a)}
+
+    result: dict[str, Any] = {
+        "id": entry.get("id", ""),
+        "title": title,
+        "doi": doi,
+        "status": "unverified",
+        "matched_provider": None,
+        "title_similarity": 0.0,
+        "author_surname_matched": False,
+        "is_retracted": False,
+        "warnings": [],
+    }
+
+    network_errors: list[str] = []
+
+    # 1. Nếu có DOI, ưu tiên tra cứu chính xác theo DOI trên Crossref và OpenAlex
+    if doi:
+        doi_enc = urllib.parse.quote(doi, safe="")
+        try:
+            cr_data = _fetch_json_url(f"https://api.crossref.org/works/{doi_enc}", timeout=timeout)
+            msg = cr_data.get("message") or {}
+            cr_titles = msg.get("title") or []
+            cr_title = str(cr_titles[0]) if cr_titles else ""
+            sim = _title_token_similarity(title, cr_title) if title else 1.0
+            cr_authors = [
+                _strip_accents(str(a.get("family") or a.get("name") or "").lower())
+                for a in (msg.get("author") or [])
+            ]
+            author_ok = (not expected_surnames) or bool(expected_surnames & set(cr_authors))
+            # Kiểm tra cờ thu hồi (retraction) từ trường update-to của Crossref
+            retracted = any(
+                "retract" in str(u.get("type") or "").lower()
+                for u in (msg.get("update-to") or [])
+                if isinstance(u, dict)
+            )
+            result["matched_provider"] = "crossref"
+            result["title_similarity"] = round(sim, 3)
+            result["author_surname_matched"] = author_ok
+            result["is_retracted"] = retracted
+            if retracted:
+                result["status"] = "retracted"
+                result["warnings"].append("Bài báo/nguồn này có dấu hiệu bị thu hồi (retracted) trên Crossref.")
+                return result
+            if sim >= 0.70 and author_ok:
+                result["status"] = "verified"
+                return result
+            result["warnings"].append(
+                f"Crossref khớp DOI nhưng nhan đề/tác giả chưa khớp chặt (sim={sim:.2f}, author_ok={author_ok})."
+            )
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            network_errors.append(f"Crossref: {exc}")
+
+    # 2. Tra cứu OpenAlex theo DOI hoặc nhan đề (có lọc họ tác giả + cờ is_retracted)
+    try:
+        if doi:
+            oa_url = f"https://api.openalex.org/works/https://doi.org/{urllib.parse.quote(doi, safe='')}"
+            oa_resp = _fetch_json_url(oa_url, timeout=timeout)
+            candidates = [oa_resp] if isinstance(oa_resp, dict) and oa_resp.get("id") else []
+        else:
+            q = urllib.parse.quote(title)
+            oa_url = f"https://api.openalex.org/works?search={q}&per-page=3"
+            oa_resp = _fetch_json_url(oa_url, timeout=timeout)
+            candidates = list(oa_resp.get("results") or [])
+
+        best_sim = result["title_similarity"]
+        for cand in candidates:
+            if not isinstance(cand, dict):
+                continue
+            cand_title = str(cand.get("display_name") or cand.get("title") or "")
+            sim = _title_token_similarity(title, cand_title) if title else 1.0
+            cand_authors_raw = [
+                str((a.get("author") or {}).get("display_name") or "")
+                for a in (cand.get("authorships") or [])
+                if isinstance(a, dict)
+            ]
+            cand_author_tokens = _tokenize_simple(" ".join(cand_authors_raw))
+            author_ok = (not expected_surnames) or any(s in cand_author_tokens for s in expected_surnames)
+            retracted = bool(cand.get("is_retracted", False))
+
+            if sim >= best_sim:
+                best_sim = sim
+                result["title_similarity"] = round(sim, 3)
+                result["author_surname_matched"] = author_ok
+                result["matched_provider"] = "openalex"
+                result["is_retracted"] = retracted
+            if retracted and sim >= 0.70:
+                result["status"] = "retracted"
+                result["warnings"].append("OpenAlex ghi nhận tài liệu đã bị thu hồi (is_retracted=True).")
+                return result
+            if sim >= 0.70 and author_ok:
+                result["status"] = "verified"
+                return result
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        network_errors.append(f"OpenAlex: {exc}")
+
+    if network_errors and result["matched_provider"] is None:
+        result["status"] = "offline_unavailable"
+        result["warnings"].append("Không thể kết nối Crossref/OpenAlex; giữ nguyên kiểm định ngoại tuyến.")
+    elif result["status"] == "unverified":
+        result["warnings"].append("Chưa xác minh khớp chặt trên Crossref/OpenAlex (thường gặp với giáo trình in/tài liệu tiếng Việt).")
+    return result
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Tra cứu và kiểm chứng nguồn học thuật từ references/quick_sources.toml."
@@ -428,6 +568,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--style", choices=["apa7", "ieee"], default="apa7", help="Chuẩn hiển thị trích dẫn (apa7 hoặc ieee).")
     parser.add_argument("--limit", type=int, default=5, help="Số lượng kết quả tối đa cần trả về.")
     parser.add_argument("--verify-all", action="store_true", help="Kiểm định toàn bộ bản ghi và mã ISBN/DOI trong kho nguồn.")
+    parser.add_argument("--verify-online", action="store_true", help="Gọi bổ sung Crossref/OpenAlex kiểm tra sự tồn tại và cờ thu hồi (retraction).")
     return parser.parse_args(argv)
 
 
@@ -471,6 +612,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{idx}. [{entry['id']}] ({entry['domain']}, {entry['language']}){isbn_tag}{doi_tag}")
         print(f"   In-text  : {intext}")
         print(f"   Citation : {full_cit}")
+        if args.verify_online:
+            ov = verify_reference_online(entry)
+            print(
+                f"   Online   : status={ov['status']} | provider={ov['matched_provider']} "
+                f"| sim={ov['title_similarity']} | retracted={ov['is_retracted']}"
+            )
     return 0
 
 
@@ -484,6 +631,7 @@ __all__ = [
     "validate_isbn",
     "verify_catalog",
     "verify_citation_entry",
+    "verify_reference_online",
 ]
 
 if __name__ == "__main__":

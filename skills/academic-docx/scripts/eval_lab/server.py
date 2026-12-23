@@ -653,10 +653,50 @@ class EvalWorkbenchHandler(BaseHTTPRequestHandler):
             {"ok": False, "error": f"Không tìm thấy đường dẫn: {path}"},
         )
 
+    def _handle_post_integrity(self) -> None:
+        """Endpoint nhẹ chạy bộ kiểm định đạo văn 7 tầng & văn phong AI ngay từ Workbench."""
+        payload, err, err_status = self._read_json_body()
+        if err is not None or payload is None:
+            self._send_json(err_status, {"ok": False, "error": err})
+            return
+        target_path = payload.get("target_path")
+        target_text = payload.get("text")
+        compare_paths = payload.get("compare_paths") or []
+        whitelist_paths = payload.get("whitelist_paths") or []
+        if not target_path and target_text is None:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"ok": False, "error": "Cần truyền 'target_path' hoặc 'text' để kiểm định."},
+            )
+            return
+        try:
+            scripts_str = str(SCRIPTS_ROOT)
+            if scripts_str not in sys.path:
+                sys.path.insert(0, scripts_str)
+            from integrity import run_integrity_audit  # type: ignore import-not-found
+
+            result = run_integrity_audit(
+                target_path=str(target_path) if target_path else None,
+                target_text=str(target_text) if target_text is not None else None,
+                compare_paths=[str(p) for p in compare_paths],
+                whitelist_paths=[str(p) for p in whitelist_paths],
+            )
+            self._send_json(HTTPStatus.OK, {"ok": True, "report": result})
+        except FileNotFoundError as exc:
+            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": str(exc)})
+        except Exception as exc:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"ok": False, "error": f"Lỗi chạy kiểm định integrity: {exc}"},
+            )
+
     def do_POST(self) -> None:  # noqa: N802 (chuẩn BaseHTTPRequestHandler)
         path = urlsplit(self.path).path
         if path == "/api/run":
             self._handle_post_run()
+            return
+        if path == "/api/integrity":
+            self._handle_post_integrity()
             return
         self._send_json(
             HTTPStatus.NOT_FOUND,

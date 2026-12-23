@@ -53,14 +53,31 @@ def _wrap_e(items, size_pt=12):
     return e
 
 
+# Biểu thức nhận diện dấu trừ toán học (tránh gạch nối từ ghép giữa 2 chữ cái như Gauss-Jordan)
+_OMML_MATH_MINUS_SPLIT_RE = re.compile(r"((?<![A-Za-zÀ-ỹ])[-−](?=\s*\d)|(?<=\s)[-−](?=\s)|^[-−]$)")
+
+
+def _has_alpha_letter(text):
+    """Kiểm tra chuỗi có chứa ít nhất một chữ cái hay không (dùng quyết định thẻ <m:nor/>)."""
+    return any(ch.isalpha() for ch in (text or ""))
+
+
 def m_r(text, style="i", size_pt=12, nor=False):
     """
     Create an OMML math run <m:r>.
     style: 'i' (italic math), 'p' (plain upright), 'b' (bold upright), 'bi' (bold italic).
+
+    Vì sao chỉ gắn <m:nor/> khi run chứa chữ cái:
+    Khi mở và lưu lại .docx bằng Microsoft Word, Word chuẩn hóa ký tự U+2212 (−) trong <m:t>
+    về ASCII 0x2D (-). Nếu run thuần số/toán tử có <m:nor/>, Word sẽ hiển thị dấu trừ thành
+    gạch nối ngắn (-). Bỏ <m:nor/> trên run không chứa chữ cái (nhưng vẫn giữ <m:nor/> cho toán
+    tử chữ ISO 80000-2 như det, rank, sin, cos và đơn vị như ' A', ' Ω') giúp dấu trừ U+2212
+    bền vững vĩnh viễn qua vô số phiên chỉnh sửa Word.
     """
     r = _m("r")
     rPr = _m("rPr")
-    if nor or style in ("p", "b"):
+    has_alpha = _has_alpha_letter(text)
+    if (nor or style in ("p", "b")) and has_alpha:
         rPr.append(_m("nor"))
     if style != "i":
         rPr.append(_m("sty", val=style))
@@ -81,13 +98,17 @@ def m_r(text, style="i", size_pt=12, nor=False):
 
 
 def m_t(text, size_pt=12):
-    """Plain upright text/number/operator run inside OMML."""
-    return m_r(text, style="p", size_pt=size_pt, nor=True)
+    """Plain upright text/number/operator run inside OMML (tự giữ U+2212 bền vững qua Word)."""
+    s = str(text)
+    if not _has_alpha_letter(s):
+        s = s.replace("-", "\u2212")
+    return m_r(s, style="p", size_pt=size_pt, nor=_has_alpha_letter(s))
 
 
 def m_b(text, size_pt=12):
     """Bold upright vector/symbol run inside OMML (e.g., b, x, 0, y)."""
-    return m_r(text, style="b", size_pt=size_pt, nor=True)
+    s = str(text)
+    return m_r(s, style="b", size_pt=size_pt, nor=_has_alpha_letter(s))
 
 
 def m_v(text, size_pt=12):
@@ -618,6 +639,127 @@ _CJK_FALLBACK_FONTS = (
     "ＭＳ 明朝",
 )
 _CJK_FONT_RE = re.compile("|".join(re.escape(f) for f in _CJK_FALLBACK_FONTS), re.IGNORECASE)
+_MONOSPACE_FONT_NAMES = (
+    "consolas",
+    "courier new",
+    "courier",
+    "dejavu sans mono",
+    "fira code",
+    "jetbrains mono",
+    "lucida console",
+    "cascadia mono",
+    "cascadia code",
+)
+_SANITIZED_WORD_XML_RE = re.compile(
+    r"^word/(?:styles|document|footnotes|endnotes|header\d*|footer\d*)\.xml$|^word/theme/theme1\.xml$"
+)
+
+
+def _ensure_styles_docdefaults_eastasia(styles_root) -> None:
+    """Bảo đảm docDefaults trong styles.xml khai báo tường minh w:eastAsia='Times New Roman' khi nền là TNR/trống/CJK.
+
+    Lý do: Microsoft Word COM khi doc.Save() thường lược bỏ <w:rFonts> thừa trên các run trùng với docDefaults;
+    nếu docDefaults chỉ có w:eastAsiaTheme mà thiếu w:eastAsia tường minh (hoặc còn eastAsiaTheme CJK),
+    Word có thể rơi về font CJK khi xuất PDF và khiến hậu kiểm báo thiếu eastAsia.
+    """
+    doc_defaults = styles_root.find(f"{W}docDefaults")
+    if doc_defaults is None:
+        doc_defaults = etree.Element(f"{W}docDefaults")
+        styles_root.insert(0, doc_defaults)
+    rpr_default = doc_defaults.find(f"{W}rPrDefault")
+    if rpr_default is None:
+        rpr_default = etree.SubElement(doc_defaults, f"{W}rPrDefault")
+    rpr = rpr_default.find(f"{W}rPr")
+    if rpr is None:
+        rpr = etree.SubElement(rpr_default, f"{W}rPr")
+    rfonts = rpr.find(f"{W}rFonts")
+    if rfonts is None:
+        rfonts = etree.Element(f"{W}rFonts")
+        rpr.insert(0, rfonts)
+
+    base_font = (rfonts.get(f"{W}ascii") or rfonts.get(f"{W}hAnsi") or "").strip()
+    ea_val = (rfonts.get(f"{W}eastAsia") or "").strip()
+    if not base_font or base_font.lower() == "times new roman" or _CJK_FONT_RE.search(base_font):
+        rfonts.set(f"{W}eastAsia", "Times New Roman")
+        rfonts.attrib.pop(f"{W}eastAsiaTheme", None)
+    elif not ea_val or _CJK_FONT_RE.search(ea_val):
+        rfonts.set(f"{W}eastAsia", base_font if any(m in base_font.lower() for m in _MONOSPACE_FONT_NAMES) else "Times New Roman")
+        rfonts.attrib.pop(f"{W}eastAsiaTheme", None)
+    else:
+        rfonts.attrib.pop(f"{W}eastAsiaTheme", None)
+
+
+def normalize_omml_minus_runs(root) -> int:
+    """Chuẩn hóa mọi run OMML trong document.xml để dấu trừ toán học U+2212 bền vững khi mở lại bằng Word.
+
+    Quy tắc an toàn 2 chiều:
+    1. Run không chứa chữ cái (số, dấu trừ, dấu ngoặc, toán tử): đổi '-' -> U+2212, gỡ <m:nor/>
+       và giữ <m:sty m:val='p'/> để Word không bao giờ hiển thị dấu trừ thành gạch nối ngắn.
+    2. Run <m:nor/> chứa cả chữ cái/đơn vị và dấu trừ toán học (trừ gạch nối từ ghép như Gauss-Jordan):
+       tách riêng dấu trừ sang một <m:r> không <m:nor/>, giữ nguyên khoảng trắng đơn vị ISO ('3 A', '6 Ω').
+    """
+    changed = 0
+    for mr in list(root.findall(f".//{M}r")):
+        t_nodes = mr.findall(f"{M}t")
+        if not t_nodes:
+            continue
+        full_text = "".join(t.text or "" for t in t_nodes)
+        if not full_text:
+            continue
+
+        rPr = mr.find(f"{M}rPr")
+        has_alpha = _has_alpha_letter(full_text)
+
+        if not has_alpha:
+            if "-" in full_text:
+                for t in t_nodes:
+                    if t.text and "-" in t.text:
+                        t.text = t.text.replace("-", "\u2212")
+                changed += 1
+            if rPr is not None:
+                nor_el = rPr.find(f"{M}nor")
+                if nor_el is not None:
+                    rPr.remove(nor_el)
+                    if rPr.find(f"{M}sty") is None:
+                        rPr.append(_m("sty", val="p"))
+                    changed += 1
+            continue
+
+        # Run có chữ cái + <m:nor/>: chỉ tách riêng dấu trừ toán học (giữ nguyên Gauss-Jordan)
+        if rPr is not None and rPr.find(f"{M}nor") is not None and _OMML_MATH_MINUS_SPLIT_RE.search(full_text):
+            parent = mr.getparent()
+            if parent is None:
+                continue
+            parts = _OMML_MATH_MINUS_SPLIT_RE.split(full_text)
+            if len(parts) <= 1:
+                continue
+            insert_idx = parent.index(mr)
+            wrPr_src = mr.find(f"{W}rPr")
+            new_runs = []
+            for seg in parts:
+                if not seg:
+                    continue
+                is_minus = seg in ("-", "\u2212")
+                nr = _m("r")
+                nrPr = _m("rPr")
+                if not is_minus:
+                    nrPr.append(_m("nor"))
+                sty_src = rPr.find(f"{M}sty")
+                sty_val = sty_src.get(f"{M}val", "p") if sty_src is not None else "p"
+                nrPr.append(_m("sty", val="p" if is_minus else sty_val))
+                nr.append(nrPr)
+                if wrPr_src is not None:
+                    nr.append(deepcopy(wrPr_src))
+                nt = _m("t")
+                nt.set(f"{{{XML_NS}}}space", "preserve")
+                nt.text = "\u2212" if is_minus else seg
+                nr.append(nt)
+                new_runs.append(nr)
+            parent.remove(mr)
+            for offset, nr in enumerate(new_runs):
+                parent.insert(insert_idx + offset, nr)
+            changed += 1
+    return changed
 
 
 def sanitize_docx_package(
@@ -725,17 +867,30 @@ def sanitize_docx_package(
                         root.remove(f_el)
                 data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
-            elif low in ("word/styles.xml", "word/theme/theme1.xml", "word/document.xml"):
+            elif _SANITIZED_WORD_XML_RE.match(low):
                 root = etree.fromstring(data)
-                # Chuẩn hóa mọi thuộc tính font CJK fallback thành Times New Roman
+                # Chuẩn hóa mọi thuộc tính font CJK fallback thành Times New Roman trên document/styles/theme/header/footer/notes
                 for el in root.iter():
                     for ak, av in list(el.attrib.items()):
                         if _CJK_FONT_RE.search(av):
                             el.set(ak, "Times New Roman")
                     if el.tag == f"{W}rFonts":
-                        ascii_f = el.get(f"{W}ascii") or el.get(f"{W}hAnsi") or ""
+                        ascii_f = (el.get(f"{W}ascii") or el.get(f"{W}hAnsi") or "").strip()
+                        ea_f = (el.get(f"{W}eastAsia") or "").strip()
                         if ascii_f.lower() == "times new roman":
                             el.set(f"{W}eastAsia", "Times New Roman")
+                            el.attrib.pop(f"{W}eastAsiaTheme", None)
+                        elif ascii_f and any(mf in ascii_f.lower() for mf in _MONOSPACE_FONT_NAMES):
+                            if not ea_f or _CJK_FONT_RE.search(ea_f):
+                                el.set(f"{W}eastAsia", ascii_f)
+                            el.attrib.pop(f"{W}eastAsiaTheme", None)
+                        elif ea_f and f"{W}eastAsiaTheme" in el.attrib:
+                            # Theo ECMA-376, eastAsiaTheme ghi đè eastAsia nên cần gỡ bỏ khi đã có eastAsia tường minh
+                            el.attrib.pop(f"{W}eastAsiaTheme", None)
+                if low == "word/styles.xml":
+                    _ensure_styles_docdefaults_eastasia(root)
+                elif low == "word/document.xml":
+                    normalize_omml_minus_runs(root)
                 data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
             zout.writestr(item.filename, data)

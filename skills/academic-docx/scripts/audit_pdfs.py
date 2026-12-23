@@ -13,7 +13,14 @@ import argparse
 import pathlib
 import re
 import sys
+from typing import Any
 import fitz
+
+_SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+from integrity.ingest import verify_pdf_read_integrity  # noqa: E402
 
 DEFAULT_BAD_TOKENS = [
     "Error!",
@@ -55,10 +62,20 @@ def audit_pdf(
         raise FileNotFoundError(f"Không tìm thấy tệp PDF: {pdf_path}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    read_preflight = verify_pdf_read_integrity(pdf_path)
     doc = fitz.open(pdf_path)
     try:
         meta = doc.metadata or {}
         print(f"\n=== AUDIT: {pdf_path.name} ({len(doc)} pages) ===")
+        print(
+            "  PDF Read Integrity (3-signal):"
+            f" verdict={read_preflight['verdict']},"
+            f" declared={read_preflight['declared_page_count']},"
+            f" enumerated={read_preflight['enumerated_page_count']},"
+            f" reader={read_preflight['reader_page_count']}"
+        )
+        if read_preflight.get("warnings"):
+            print(f"  [WARN] PDF Read Preflight: {read_preflight['warnings']}")
         print(
             "  Metadata:"
             f" author={meta.get('author')!r},"

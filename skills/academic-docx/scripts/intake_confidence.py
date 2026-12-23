@@ -40,6 +40,8 @@ TIER_REJECT_OR_HOLD = "REJECT_OR_HOLD"
 DEFAULT_AUTO_THRESHOLD = 0.85
 DEFAULT_CONFIRM_THRESHOLD = 0.55
 DIAGRAM_TEXT_CONFIDENCE_CAP = 0.42  # Luôn nhỏ hơn ngưỡng 0.45 để buộc soi ảnh PNG
+DECORATIVE_IMAGE_AREA_RATIO = 0.025  # Ảnh nhỏ hơn 2.5% diện tích trang thường là logo/biểu trưng
+HEADER_FOOTER_BAND_RATIO = 0.12  # Dải đầu/chân trang (12% trên và dưới) chứa kẻ ngang/logo lặp
 
 # Độ tin cậy cơ sở theo loại nguồn trích xuất:
 # XML cấu trúc rõ đáng tin nhất; nhãn gần hình vẽ hoặc text nhiễu có độ tin cậy thấp.
@@ -1206,32 +1208,159 @@ def _split_into_chunks(
     return chunks
 
 
-def _analyze_pdf_page_diagrams(
-    page: fitz.Page, source: str, page_no: int, page_text: str
-) -> dict[str, Any] | None:
-    """Phát hiện trang PDF chứa hình vẽ vector phức tạp hoặc ảnh nhúng cần soi PNG bằng mắt.
+def _prescan_pdf_repeated_images(pdf_doc: fitz.Document) -> set[tuple[float, float, float, float]]:
+    """Quét trước toàn bộ trang PDF để nhận diện ảnh lặp ở cùng vị trí (logo header/watermark).
 
-    Vì sao phân tích chi tiết path từ page.get_drawings():
-    - Bảng thường hoặc đường kẻ chân trang chỉ gồm rất ít hình chữ nhật/đường ngang-dọc.
-    - Sơ đồ mạch điện, đồ thị, hình học 2D/3D, sơ đồ mạng chứa đường cong Bezier ('c'),
-      đoạn thẳng chéo hoặc mật độ đối tượng đồ họa cao; trích xuất text thuần trên các
-      trang này rất dễ đọc sai cực (+)/(-), mũi tên hoặc nhãn cổng nên phải hạ tin cậy < 0.45.
+    Vì sao cần quét trước trên toàn tài liệu:
+    - Nhiều đề thi và rubric đóng logo nhỏ hoặc biểu trưng lặp lại ở góc trên mỗi trang.
+    - Nếu chỉ xét đơn lẻ từng trang, logo lặp này sẽ làm giảm độ tin cậy của toàn bộ
+      tài liệu xuống < 0.45 và chặn sạch bằng chứng MMR.
     """
+    page_count = len(pdf_doc)
+    if page_count < 3:
+        return set()
+
+    bbox_pages: dict[tuple[float, float, float, float], set[int]] = {}
+    for page_idx, page in enumerate(pdf_doc):
+        w = float(page.rect.width)
+        h = float(page.rect.height)
+        if w <= 0.0 or h <= 0.0:
+            continue
+        for img in page.get_images(full=True):
+            xref = img[0]
+            try:
+                rects = page.get_image_rects(xref)
+            except Exception:
+                rects = []
+            for r in rects:
+                norm = (
+                    round(float(r.x0) / w, 2),
+                    round(float(r.y0) / h, 2),
+                    round(float(r.x1) / w, 2),
+                    round(float(r.y1) / h, 2),
+                )
+                bbox_pages.setdefault(norm, set()).add(page_idx)
+
+    repeated: set[tuple[float, float, float, float]] = set()
+    for norm, pages_seen in bbox_pages.items():
+        n_seen = len(pages_seen)
+        if n_seen >= 3 or (page_count >= 4 and (n_seen / page_count) >= 0.50):
+            repeated.add(norm)
+    return repeated
+
+
+def _is_rounded_box_frame(drawing: dict[str, Any]) -> bool:
+    """Nhận diện khung hộp bo góc trang trí (như tcolorbox LaTeX) để không gắn cờ nhầm là hình vẽ.
+
+    Khung hộp bo góc gồm các cạnh thẳng ngang/dọc (không có đoạn chéo) nối bởi 1..4 cung bo
+    góc nhỏ so với kích thước khung, khác hẳn hình tròn, đồ thị hoặc sơ đồ mạch điện.
+    """
+    items = drawing.get("items", [])
+    if not items:
+        return False
+
+    rect = drawing.get("rect")
+    box_w = float(getattr(rect, "width", 0.0)) if rect is not None else 0.0
+    box_h = float(getattr(rect, "height", 0.0)) if rect is not None else 0.0
+    max_dim = max(box_w, box_h)
+    if max_dim <= 0.0:
+        return False
+
+    line_count = 0
+    curve_count = 0
+    for item in items:
+        if not item:
+            continue
+        op = item[0]
+        if op == "l" and len(item) >= 3:
+            p1, p2 = item[1], item[2]
+            dx = abs(float(getattr(p1, "x", 0.0)) - float(getattr(p2, "x", 0.0)))
+            dy = abs(float(getattr(p1, "y", 0.0)) - float(getattr(p2, "y", 0.0)))
+            if dx > 2.0 and dy > 2.0:
+                return False
+            line_count += 1
+        elif op == "c" and len(item) >= 5:
+            curve_count += 1
+            xs = [float(getattr(pt, "x", 0.0)) for pt in item[1:5]]
+            ys = [float(getattr(pt, "y", 0.0)) for pt in item[1:5]]
+            c_span = max(max(xs) - min(xs), max(ys) - min(ys))
+            # Cung bo góc phải nhỏ đáng kể so với khung hộp (tránh lọc nhầm hình tròn/cung hình học)
+            if c_span > 0.22 * max_dim:
+                return False
+        elif op != "re":
+            return False
+
+    return line_count >= 2 and 1 <= curve_count <= 4
+
+
+def _analyze_pdf_page_diagrams(
+    page: fitz.Page,
+    source: str,
+    page_no: int,
+    page_text: str,
+    repeated_bboxes: set[tuple[float, float, float, float]] | None = None,
+) -> dict[str, Any] | None:
+    """Phát hiện trang PDF chứa hình vẽ vector phức tạp hoặc ảnh nội dung cần soi PNG bằng mắt.
+
+    Vì sao phải lọc ảnh trang trí/logo lặp và đường kẻ đầu/chân trang:
+    - Logo nhỏ (< 2.5% diện tích trang) hoặc ảnh lặp trên >= 3 trang / >= 50% số trang là
+      thành phần trang trí, không phải sơ đồ bài làm.
+    - Đường kẻ ngang bảng `booktabs`, đường kẻ đầu/chân trang (12% trên/dưới) hoặc khung
+      hộp bo góc `tcolorbox` không làm hỏng lớp chữ số; chỉ trang có ảnh nội dung thật hoặc
+      đồ họa vector phức tạp (như mạch điện TikZ, hình học nhiều nét cong/chéo) mới bị hạ
+      độ tin cậy text < 0.45 và đưa vào `diagram_pages_requiring_vision`.
+    """
+    w = float(page.rect.width)
+    h = float(page.rect.height)
+    page_area = max(1.0, w * h)
+    rep_set = repeated_bboxes or set()
+
     images = page.get_images(full=True)
-    significant_images: list[Any] = []
+    content_image_count = 0
     for img in images:
-        # img = (xref, smask, width, height, bpc, colorspace, ...)
-        width = img[2] if len(img) > 2 else 0
-        height = img[3] if len(img) > 3 else 0
-        if (width == 0 and height == 0) or (width >= 16 and height >= 16):
-            significant_images.append(img)
+        xref = img[0]
+        try:
+            rects = page.get_image_rects(xref)
+        except Exception:
+            rects = []
+        if rects:
+            for r in rects:
+                r_w = max(0.0, min(float(r.x1), w) - max(float(r.x0), 0.0))
+                r_h = max(0.0, min(float(r.y1), h) - max(float(r.y0), 0.0))
+                area_ratio = (r_w * r_h) / page_area
+                norm = (
+                    round(float(r.x0) / w, 2) if w > 0 else 0.0,
+                    round(float(r.y0) / h, 2) if h > 0 else 0.0,
+                    round(float(r.x1) / w, 2) if w > 0 else 0.0,
+                    round(float(r.y1) / h, 2) if h > 0 else 0.0,
+                )
+                if area_ratio < DECORATIVE_IMAGE_AREA_RATIO or norm in rep_set:
+                    continue
+                content_image_count += 1
+        else:
+            # Fallback khi PDF không trả về image rect: bỏ qua ảnh biểu trưng quá nhỏ
+            width = img[2] if len(img) > 2 else 0
+            height = img[3] if len(img) > 3 else 0
+            if width >= 64 and height >= 64:
+                content_image_count += 1
 
     drawings = page.get_drawings()
+    top_band_y = HEADER_FOOTER_BAND_RATIO * h
+    bottom_band_y = (1.0 - HEADER_FOOTER_BAND_RATIO) * h
+
+    body_drawing_count = 0
     curve_count = 0
     diagonal_count = 0
     total_primitives = 0
 
     for drawing in drawings:
+        dr = drawing.get("rect")
+        if dr is not None and (float(dr.y1) <= top_band_y or float(dr.y0) >= bottom_band_y):
+            continue
+        if _is_rounded_box_frame(drawing):
+            continue
+
+        body_drawing_count += 1
         for item in drawing.get("items", []):
             if not item:
                 continue
@@ -1248,16 +1377,11 @@ def _analyze_pdf_page_diagrams(
             elif op == "qu":
                 diagonal_count += 1
 
-    has_images = len(significant_images) > 0
-    non_rect_primitives = curve_count + diagonal_count
-    is_complex_vector = (
-        curve_count >= 1
-        or diagonal_count >= 2
-        or (
-            len(drawings) >= 6
-            and total_primitives >= 12
-            and (non_rect_primitives >= 1 or len(page_text.strip()) < 500)
-        )
+    word_count = len(page_text.split())
+    has_images = content_image_count > 0
+    is_sparse_cover = word_count < 30 and body_drawing_count < 10 and diagonal_count == 0
+    is_complex_vector = (not is_sparse_cover) and (
+        body_drawing_count >= 15 or (curve_count + diagonal_count) >= 6
     )
 
     if not (has_images or is_complex_vector):
@@ -1268,17 +1392,17 @@ def _analyze_pdf_page_diagrams(
     reasons: list[str] = []
     if has_images:
         signals.append((0.35, 0.6))
-        reasons.append(f"Phát hiện {len(significant_images)} ảnh nhúng trên trang {page_no}.")
+        reasons.append(f"Phát hiện {content_image_count} ảnh nội dung trên trang {page_no}.")
     if curve_count >= 1:
         signals.append((0.38, 0.5))
         reasons.append(f"Phát hiện {curve_count} đường cong vector (hình tròn/cung/đồ thị).")
     if diagonal_count >= 2:
         signals.append((0.36, 0.5))
         reasons.append(f"Phát hiện {diagonal_count} đoạn thẳng chéo (hình học/mũi tên/sơ đồ).")
-    if len(drawings) >= 6 and total_primitives >= 12 and curve_count == 0 and diagonal_count < 2:
+    if body_drawing_count >= 15 and curve_count == 0 and diagonal_count < 2:
         signals.append((0.40, 0.5))
         reasons.append(
-            f"Phát hiện cụm vector phức tạp ({len(drawings)} khối vẽ, {total_primitives} phần tử)."
+            f"Phát hiện cụm vector phức tạp ({body_drawing_count} khối vẽ, {total_primitives} phần tử)."
         )
 
     raw_conf = combine_evidence_scores(signals)
@@ -1287,8 +1411,8 @@ def _analyze_pdf_page_diagrams(
     return {
         "source": source,
         "page": page_no,
-        "image_count": len(significant_images),
-        "drawing_count": len(drawings),
+        "image_count": content_image_count,
+        "drawing_count": body_drawing_count,
         "curve_count": curve_count,
         "diagonal_line_count": diagonal_count,
         "primitive_count": total_primitives,
@@ -1315,12 +1439,15 @@ def _read_pdf(path: pathlib.Path, role: str) -> _ParsedDocument:
     pdf_doc = fitz.open(path)
     try:
         page_count = len(pdf_doc)
+        repeated_bboxes = _prescan_pdf_repeated_images(pdf_doc)
         for idx, page in enumerate(pdf_doc):
             page_no = idx + 1
             txt = page.get_text("text") or ""
             page_texts.append(txt)
 
-            diag_info = _analyze_pdf_page_diagrams(page, source, page_no, txt)
+            diag_info = _analyze_pdf_page_diagrams(
+                page, source, page_no, txt, repeated_bboxes=repeated_bboxes
+            )
             if diag_info is not None:
                 diagram_pages.append(diag_info)
                 page_rel = SOURCE_RELIABILITY["diagram_label"]
@@ -2261,36 +2388,57 @@ def _extract_text_formatting_candidates(doc: _ParsedDocument) -> dict[str, list[
             }
         )
 
-    # 8. Quy tắc đặt tên tệp
-    fname_re = re.compile(
-        r"(?:đặt\s*tên\s*(?:file|tệp)|tên\s*(?:file|tệp)\s*(?:nộp)?|file\s*name|naming\s*(?:rule|convention))"
-        r"[^\n.]{0,60}?([A-Za-z0-9_\[\]<>-]+\.(?:pdf|docx|zip))",
+    # 8. Quy tắc đặt tên tệp (hỗ trợ nhiều mẫu song song như nhóm 1 SV và nhóm 2 SV)
+    fname_patterns: list[str] = []
+    fname_snippets: list[str] = []
+
+    def _add_fname(candidate_name: str, snippet: str) -> None:
+        cleaned = candidate_name.strip(" .,:;\"'()")
+        if cleaned and cleaned not in fname_patterns:
+            fname_patterns.append(cleaned)
+            fname_snippets.append(snippet.strip())
+
+    # Khớp trực tiếp trên cụm từ quy định tên tệp (kể cả số nhiều "Filenames" và "file named")
+    fname_inline_re = re.compile(
+        r"(?:đặt\s*tên\s*(?:file|tệp)|tên\s*(?:file|tệp)\s*(?:nộp)?|file\s*names?|naming\s*(?:rule|convention)|(?:report|submission)\s+file\s+named|file\s+named)"
+        r"[^\n]{0,75}?\b([A-Za-z0-9_\[\]<>-]+\.(?:pdf|docx|zip))\b",
         re.IGNORECASE,
     )
-    for m in fname_re.finditer(text):
-        found["filename_rule"].append(
-            {
-                "value": m.group(1).strip(),
-                "reliability": rel,
-                "specificity": 0.90,
-                "provenance": {"source": doc.source, "snippet": m.group(0).strip()},
-            }
-        )
-    if not found["filename_rule"]:
-        m_pattern = re.search(
+    for m in fname_inline_re.finditer(text):
+        _add_fname(m.group(1), m.group(0))
+
+    # Khớp khối hướng dẫn đặt tên kéo dài nhiều dòng (ví dụ ví dụ 1 SV và 2 SV ở các gạch đầu dòng tiếp theo)
+    fname_block_re = re.compile(
+        r"(?:đặt\s*tên\s*(?:file|tệp)|tên\s*(?:file|tệp)\s*(?:nộp)?|file\s*names?|naming\s*(?:rule|convention))",
+        re.IGNORECASE,
+    )
+    file_token_re = re.compile(r"\b([A-Za-z0-9_\[\]<>-]+\.(?:pdf|docx|zip))\b", re.IGNORECASE)
+    for bm in fname_block_re.finditer(text):
+        window = text[bm.start() : bm.start() + 420]
+        for fm in file_token_re.finditer(window):
+            _add_fname(fm.group(1), fm.group(0))
+
+    if not fname_patterns:
+        for m_pattern in re.finditer(
             r"\b((?:MSSV|SV\d+|StudentID|Nhom\w*|Group\w*)[A-Za-z0-9_\[\]-]*\.(?:pdf|docx|zip))\b",
             text,
             re.IGNORECASE,
+        ):
+            _add_fname(m_pattern.group(1), m_pattern.group(0))
+
+    if fname_patterns:
+        combined_rule = " | ".join(fname_patterns)
+        found["filename_rule"].append(
+            {
+                "value": combined_rule,
+                "reliability": rel,
+                "specificity": 0.90 if len(fname_snippets) > 0 else 0.80,
+                "provenance": {
+                    "source": doc.source,
+                    "snippet": "; ".join(fname_snippets[:6]),
+                },
+            }
         )
-        if m_pattern:
-            found["filename_rule"].append(
-                {
-                    "value": m_pattern.group(1).strip(),
-                    "reliability": rel,
-                    "specificity": 0.80,
-                    "provenance": {"source": doc.source, "snippet": m_pattern.group(0).strip()},
-                }
-            )
 
     return found
 
@@ -2345,6 +2493,24 @@ def _extract_formatting_specs(
                 ],
             )
             continue
+
+        # Riêng filename_rule: gộp các mẫu đặt tên bổ trợ (ví dụ nhóm 1 SV & nhóm 2 SV) thay vì coi là mâu thuẫn
+        if key == "filename_rule" and len(cands) > 1:
+            merged_patterns: list[str] = []
+            for c in cands:
+                for part in str(c["value"]).split("|"):
+                    p_clean = part.strip()
+                    if p_clean and p_clean not in merged_patterns:
+                        merged_patterns.append(p_clean)
+            if merged_patterns:
+                merged_val = " | ".join(merged_patterns)
+                cands = [
+                    {
+                        **c,
+                        "value": merged_val,
+                    }
+                    for c in cands
+                ]
 
         # Nhóm các giá trị tương đương để phát hiện đồng thuận hoặc mâu thuẫn
         buckets: dict[str, list[dict[str, Any]]] = {}
@@ -2406,19 +2572,36 @@ def _extract_formatting_specs(
 
 
 _TOTAL_LINE_RE = re.compile(
-    r"(?<!\w)(?:tổng(?:\s+(?:cộng|điểm|số(?:\s+điểm)?))?|thang\s+điểm|total(?:\s+(?:score|points?|marks?))?|grand\s+total)"
+    r"(?<!\w)(?:tổng(?:\s+(?:cộng|điểm|số(?:\s+điểm)?))?|thang\s+điểm|total(?:\s+(?:score|points?|marks?))?|grand\s+total|max(?:imum)?\s+score)"
     r"\s*[:=\-]?\s*(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts|marks?)?",
+    re.IGNORECASE,
+)
+
+# Khớp tổng điểm công bố gắn phạm vi chương/đề/rubric (ví dụ: "Chapter 1: Solutions (9.0 points)")
+_SCOPE_TOTAL_RE = re.compile(
+    r"(?<!\w)(?:chapter\s+\d+|chương\s+\d+|final\s+report|this\s+rubric|solutions|full\s+report)"
+    r"[^\n()]{0,45}\(\s*(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts|marks?)\.?\s*\)",
+    re.IGNORECASE,
+)
+
+# Nhận diện tiêu đề câu/bài bị ngắt 2 dòng trong PDF booktabs (ví dụ: "Exercise 1\n(0.5 points)")
+_WRAPPED_ITEM_HEAD_RE = re.compile(
+    r"^\s*(?:#+\s*)?(?:\*{1,2})?((?:exercise|question|problem|task|bài|câu)\s+\d+[a-z]?)(?:\*{1,2})?\s*[:.\-–]?\s*$",
+    re.IGNORECASE,
+)
+_WRAPPED_SCORE_LINE_RE = re.compile(
+    r"^\s*[\(\[]\s*(\d+(?:[.,]\d+)?)\s*(?:/\s*\d+(?:[.,]\d+)?)?\s*(%|điểm|đ|points?|pts|marks?)\.?\s*[\)\]]\s*$",
     re.IGNORECASE,
 )
 
 # Khớp dòng tiêu chí/bài/câu kèm điểm số trong văn bản thuần (tránh nhầm '13 pt' của font chữ)
 _PROSE_ITEM_PATTERNS: tuple[re.Pattern[str], ...] = (
     # Dạng tiêu đề câu/bài tiếng Việt & tiếng Anh kèm điểm trong ngoặc tròn hoặc ngoặc vuông:
-    # "Câu 1 (3 điểm)", "Câu 2 (7,0 điểm)", "Bài 3 (1.25 đ)", "Câu 1 [2.5đ]",
-    # "Question 1 (4 points)", "Problem 2 [6 pts]", "Câu 1: Nội dung (3 điểm)"
+    # "Exercise 1 (0.5 points)", "Câu 1 (3 điểm)", "Câu 2 (7,0 điểm)", "Bài 3 (1.25 đ)",
+    # "Câu 1 [2.5đ]", "Question 1 (4 points)", "Problem 2 [6 pts]", "Câu 1: Nội dung (3 điểm)"
     re.compile(
         r"^\s*(?:#+\s*)?(?:[-*•]\s*)?(?:\*{1,2}|_{1,2})?"
-        r"((?:bài|câu|phần|mục|tiêu\s*chí|question|problem|task|part|criterion|section)\b[^\n]{0,75}?)"
+        r"((?:exercise|bài|câu|phần|mục|tiêu\s*chí|question|problem|task|part|criterion|section)\b[^\n]{0,75}?)"
         r"(?:\*{1,2}|_{1,2})?\s*[\(\[]\s*(\d+(?:[.,]\d+)?)\s*(?:/\s*\d+(?:[.,]\d+)?)?\s*(%|điểm|đ|points?|pts|marks?)\.?\s*[\)\]]",
         re.IGNORECASE,
     ),
@@ -2430,7 +2613,7 @@ _PROSE_ITEM_PATTERNS: tuple[re.Pattern[str], ...] = (
     # Dạng: "Tiêu chí 1 - Trình bày: 1.5 điểm", "Phần 1 - Đặc tả yêu cầu SRS: 2.5 điểm"
     re.compile(
         r"^\s*(?:#+\s*)?(?:\*{1,2}|_{1,2})?"
-        r"((?:bài|câu|phần|mục|tiêu\s*chí|question|problem|task|part|criterion)\s+[^\n:]{1,75}?)"
+        r"((?:exercise|bài|câu|phần|mục|tiêu\s*chí|question|problem|task|part|criterion)\s+[^\n:]{1,75}?)"
         r"(?:\*{1,2}|_{1,2})?\s*[:\-]\s*(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts|marks?)\.?(?!\w)",
         re.IGNORECASE,
     ),
@@ -2520,19 +2703,128 @@ def _extract_rubric_from_tables(doc: _ParsedDocument) -> tuple[list[dict[str, An
     return items, declared_total, unit_detected
 
 
-def _extract_rubric_from_prose(doc: _ParsedDocument) -> tuple[list[dict[str, Any]], float | None, str]:
-    """Trích mốc điểm từng bài/tiêu chí và tổng điểm công bố từ văn bản dòng lệnh/đoạn."""
+def _extract_horizontal_summary_total(lines: list[str]) -> float | None:
+    """Bắt tổng điểm từ bảng tóm tắt ngang không viền kiểu LaTeX booktabs (Exercise .. Total / Points .. 9.0)."""
+    for idx, line in enumerate(lines):
+        if line.strip().lower() not in ("exercise", "question", "problem", "bài", "câu"):
+            continue
+        # Tìm nhãn Total và dòng Points trong cửa sổ 25 dòng kế tiếp
+        window = [ln.strip() for ln in lines[idx : idx + 35] if ln.strip()]
+        try:
+            total_pos = next(i for i, w in enumerate(window) if w.lower() in ("total", "tổng", "tổng cộng"))
+            points_pos = next(
+                i for i in range(total_pos + 1, min(len(window), total_pos + 4))
+                if window[i].lower() in ("points", "point", "score", "điểm")
+            )
+        except StopIteration:
+            continue
+        num_cols = total_pos  # số lượng cột bài + cột Total (vì idx 0 là 'Exercise')
+        val_tokens = window[points_pos + 1 : points_pos + 1 + num_cols]
+        if len(val_tokens) == num_cols and _SCORE_CELL_RE.match(val_tokens[-1]):
+            return _parse_float_vn(_SCORE_CELL_RE.match(val_tokens[-1]).group(1))  # type: ignore[union-attr]
+    return None
+
+
+def _extract_borderless_criteria_fallback(doc: _ParsedDocument) -> list[dict[str, Any]]:
+    """Fallback trích các dòng tiêu chí con kết thúc bằng trọng số điểm khi không có bảng kẻ ô và không có tiêu đề bài cha.
+
+    Vì sao chỉ gọi khi cả bảng có viền lẫn tiêu đề Exercise/Câu đều rỗng:
+    - Bảo đảm tuyệt đối không bao giờ cộng đúp tổng điểm bài cha (ví dụ 9.0) với các tiêu chí con (cũng 9.0).
+    """
+    lines = [ln.strip() for ln in doc.text.splitlines() if ln.strip()]
     items: list[dict[str, Any]] = []
+    in_criteria_block = False
+    pending_label: list[str] = []
+
+    header_markers = {"criterion", "criteria", "tiêu chí", "requirement", "yêu cầu"}
+    weight_line_re = re.compile(r"^(\d+(?:[.,]\d+)?)\s*(%|điểm|đ|points?|pts)?$", re.IGNORECASE)
+    stop_line_re = re.compile(r"^(?:note\.|page\s+\d+|chú\s+ý|ghi\s+chú)", re.IGNORECASE)
+
+    for ln in lines:
+        low = ln.lower()
+        if low in header_markers:
+            in_criteria_block = True
+            pending_label = []
+            continue
+        if low in ("points", "điểm", "score", "trọng số") and in_criteria_block:
+            pending_label = []
+            continue
+        if stop_line_re.match(ln):
+            in_criteria_block = False
+            pending_label = []
+            continue
+        if not in_criteria_block:
+            continue
+
+        m_w = weight_line_re.match(ln)
+        if m_w:
+            pts = _parse_float_vn(m_w.group(1))
+            if 0.0 < pts <= 100.0 and pending_label:
+                label = pending_label[0][:80]
+                if not _TOTAL_LABEL_RE.match(label):
+                    items.append(
+                        {
+                            "label": label,
+                            "points": round(pts, 4),
+                            "unit": _normalize_unit(m_w.group(2)),
+                            "source": doc.source,
+                            "page": None,
+                            "reliability": doc.reliability,
+                            "cross_verified": False,
+                        }
+                    )
+                pending_label = []
+        else:
+            pending_label.append(ln)
+
+    return items
+
+
+def _extract_rubric_from_prose(doc: _ParsedDocument) -> tuple[list[dict[str, Any]], float | None, str]:
+    """Trích mốc điểm từng bài/tiêu chí và tổng điểm công bố từ văn bản (gồm cả tiêu đề ngắt 2 dòng)."""
+    items: list[dict[str, Any]] = []
+    seen_item_keys: set[str] = set()
     declared_total: float | None = None
+    scope_total: float | None = None
     unit_detected = "points"
 
-    for raw_line in doc.text.splitlines():
-        line = raw_line.strip()
+    raw_lines = [ln.strip() for ln in doc.text.splitlines()]
+    # Ghép trước cặp dòng ngắt tiêu đề kiểu LaTeX booktabs: "Exercise 1" + "(0.5 points)"
+    merged_lines: list[str] = []
+    idx = 0
+    while idx < len(raw_lines):
+        cur = raw_lines[idx]
+        if not cur:
+            idx += 1
+            continue
+        if _WRAPPED_ITEM_HEAD_RE.match(cur):
+            nxt_idx = idx + 1
+            while nxt_idx < len(raw_lines) and not raw_lines[nxt_idx]:
+                nxt_idx += 1
+            if nxt_idx < len(raw_lines) and _WRAPPED_SCORE_LINE_RE.match(raw_lines[nxt_idx]):
+                merged_lines.append(f"{cur} {raw_lines[nxt_idx]}")
+                idx = nxt_idx + 1
+                continue
+        merged_lines.append(cur)
+        idx += 1
+
+    # Kiểm tra bảng tóm tắt ngang booktabs (Exercise 1..10 Total / Points ... 9.0)
+    horiz_total = _extract_horizontal_summary_total(merged_lines)
+    if horiz_total is not None:
+        declared_total = horiz_total
+
+    for line in merged_lines:
         if not line or line.startswith("|"):
             continue
 
-        # Bắt và tách cụm tổng điểm công bố trước (kể cả khi nằm trong ngoặc ở dòng tiêu đề)
-        # để tránh nhận nhầm chuỗi "(Tổng điểm: 10 điểm)" thành điểm của một bài/tiêu chí.
+        # Bắt tổng điểm công bố theo phạm vi chương/báo cáo (ví dụ: "Chapter 1: Solutions (9.0 points)")
+        m_scope = _SCOPE_TOTAL_RE.search(line)
+        if m_scope and scope_total is None:
+            scope_total = _parse_float_vn(m_scope.group(1))
+            if m_scope.group(2):
+                unit_detected = _normalize_unit(m_scope.group(2))
+
+        # Bắt và tách cụm tổng điểm công bố trực tiếp (kể cả khi nằm trong ngoặc ở dòng tiêu đề)
         working_line = line
         m_tot = _TOTAL_LINE_RE.search(working_line)
         if m_tot:
@@ -2551,12 +2843,15 @@ def _extract_rubric_from_prose(doc: _ParsedDocument) -> tuple[list[dict[str, Any
                 label = m_it.group(1).strip(" :-–•*")
                 pts = _parse_float_vn(m_it.group(2))
                 unit = _normalize_unit(m_it.group(3))
+                norm_key = re.sub(r"\s+", " ", label.lower())
                 if (
                     label
+                    and norm_key not in seen_item_keys
                     and not _TOTAL_LABEL_RE.match(label)
                     and not _TOTAL_LINE_RE.search(label)
                     and 0.0 < pts <= 100.0
                 ):
+                    seen_item_keys.add(norm_key)
                     items.append(
                         {
                             "label": label,
@@ -2571,11 +2866,12 @@ def _extract_rubric_from_prose(doc: _ParsedDocument) -> tuple[list[dict[str, Any
                     unit_detected = unit
                     break
 
-    return items, declared_total, unit_detected
+    final_total = declared_total if declared_total is not None else scope_total
+    return items, final_total, unit_detected
 
 
 def _extract_rubric_single_doc(doc: _ParsedDocument) -> tuple[list[dict[str, Any]], float | None, str]:
-    """Ưu tiên bảng cấu trúc (tin cậy cao) và bổ sung tổng điểm từ văn bản nếu bảng thiếu dòng Tổng."""
+    """Ưu tiên phân cấp: (1) bảng cấu trúc có viền -> (2) tiêu đề bài/câu -> (3) dòng tiêu chí không viền."""
     tbl_items, tbl_total, tbl_unit = _extract_rubric_from_tables(doc)
     prose_items, prose_total, prose_unit = _extract_rubric_from_prose(doc)
 
@@ -2583,7 +2879,14 @@ def _extract_rubric_single_doc(doc: _ParsedDocument) -> tuple[list[dict[str, Any
         total = tbl_total if tbl_total is not None else prose_total
         unit = tbl_unit or prose_unit
         return tbl_items, total, unit
-    return prose_items, prose_total, prose_unit
+    if prose_items:
+        return prose_items, prose_total, prose_unit
+
+    # Fallback cuối cho rubric booktabs phẳng chỉ gồm dòng tiêu chí (không bao giờ cộng đúp với bài cha)
+    flat_items = _extract_borderless_criteria_fallback(doc)
+    if flat_items:
+        return flat_items, prose_total, flat_items[0]["unit"]
+    return [], prose_total, prose_unit
 
 
 def _audit_rubric(
@@ -2634,6 +2937,11 @@ def _audit_rubric(
                 reasons.append(
                     f"Phát hiện chênh lệch giữa đề bài (tổng {p_sum:g}) và tệp rubric (tổng {r_sum:g})."
                 )
+        elif prompt_total is not None and rubric_total is not None and abs(prompt_total - rubric_total) <= 1e-3:
+            cross_verified_match = True
+            reasons.append(
+                f"Đối chiếu chéo tổng điểm công bố giữa đề bài và rubric khớp hoàn toàn ({rubric_total:g})."
+            )
     else:
         active_items = prompt_items
         declared_total = prompt_total if prompt_total is not None else rubric_total
@@ -2648,6 +2956,7 @@ def _audit_rubric(
     if not active_items:
         return {
             "status": "NOT_FOUND",
+            "consistent": False,
             "unit": unit,
             "items": [],
             "computed_total": 0.0,
@@ -2655,6 +2964,7 @@ def _audit_rubric(
             "declared_total": declared_total,
             "inferred_standard_total": None,
             "delta": None,
+            "discrepancy": None,
             "checksum_match": None,
             "confidence": 0.0,
             "tier": TIER_REJECT_OR_HOLD,
@@ -2731,6 +3041,7 @@ def _audit_rubric(
 
     return {
         "status": status,
+        "consistent": bool(checksum_match),
         "unit": unit,
         "items": active_items,
         "computed_total": computed_total,
@@ -2738,6 +3049,7 @@ def _audit_rubric(
         "declared_total": declared_total,
         "inferred_standard_total": inferred_standard_total,
         "delta": delta,
+        "discrepancy": delta,
         "checksum_match": checksum_match,
         "confidence": round(confidence, 4),
         "tier": tier,
@@ -3017,8 +3329,9 @@ def _print_summary(report_dict: dict[str, Any], budget_words: int) -> None:
         if spec["value"] is not None:
             print(f"  - {key}: {spec['value']} | tin cậy={spec['confidence']:.4f} | {spec['tier']}")
 
+    consistency_tag = "CONSISTENT" if rubric.get("checksum_match") else rubric["status"]
     print(
-        f"\nKiểm toán Rubric: trạng thái={rubric['status']} | mục={len(rubric['items'])} "
+        f"\nKiểm toán Rubric: trạng thái={rubric['status']} ({consistency_tag}) | mục={len(rubric['items'])} "
         f"| tổng tính={rubric['computed_total']} | tổng công bố={rubric['declared_total']} "
         f"| lệch={rubric['delta']} | tin cậy={rubric['confidence']:.4f} | {rubric['tier']}"
     )

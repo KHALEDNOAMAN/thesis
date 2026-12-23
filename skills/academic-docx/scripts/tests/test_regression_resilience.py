@@ -33,13 +33,14 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from omml_builder import add_caption
+from omml_builder import add_caption, make_tof_field_para
 from regression_engine import (
     RegressionResult,
     compare_regression_models,
     fit_regression,
     plot_regression_diagnostics,
 )
+import resilience
 from resilience import (
     CrossVerifier,
     RPC_E_CALL_REJECTED,
@@ -607,6 +608,89 @@ class TestResilienceAndCrossVerifier(unittest.TestCase):
             self.assertFalse(v_bad["author_match"])
             self.assertGreater(len(v_bad["bad_token_hits"]), 0)
             self.assertGreater(len(v_bad["missing_headings"]), 0)
+
+    def test_cross_verifier_caption_regex_prose_and_wrapped_tof(self) -> None:
+        """Regex caption không quay lui vào câu văn/bảng và bỏ qua mục TOF gãy 2-3 dòng."""
+        # 1. Xác minh regex không khớp nhầm tham chiếu trong văn xuôi hay ô bảng
+        non_captions = [
+            "Hình 1.1 mô tả cấu trúc mạng mẫu.",
+            "Bảng 1.2 tổng hợp sai số của hai mô hình.",
+            "Hình 1.2(a)",
+            "Hình 1.2(b)",
+            "Figure 1.1 shows the experiment workflow.",
+            "Figure 1.2(a)",
+            "Table 1.2 puts both estimates side by side.",
+            "Figure 12.1 illustrates the residual trend.",
+        ]
+        for line in non_captions:
+            self.assertIsNone(
+                resilience._PDF_CAPTION_LINE_RE.match(line),
+                msg=f"Khớp nhầm câu văn/ô bảng thành Caption: {line!r}",
+            )
+
+        valid_captions = [
+            "Hình 1.1: Biểu đồ phân phối dữ liệu mẫu.",
+            "Bảng 1.2: Tổng hợp chỉ số kiểm định.",
+            "Figure 1.1: Synthetic workflow overview.",
+            "Table 1.2. Summary of regression estimates.",
+            "Table 2: Direct sequence caption.",
+        ]
+        for line in valid_captions:
+            self.assertIsNotNone(
+                resilience._PDF_CAPTION_LINE_RE.match(line),
+                msg=f"Bỏ sót Caption hợp lệ: {line!r}",
+            )
+
+        # 2. Kiểm tra end-to-end DOCX <-> PDF với trang LIST OF FIGURES gãy 2 dòng,
+        #    trang TOF nối tiếp không tiêu đề và các câu văn tham chiếu Figure/Table
+        with tempfile.TemporaryDirectory() as tmpdir:
+            docx_path = os.path.join(tmpdir, "wrapped_tof.docx")
+            pdf_path = os.path.join(tmpdir, "wrapped_tof.pdf")
+
+            doc = docx.Document()
+            doc.core_properties.author = "Research Group Alpha"
+            doc.add_heading("LIST OF FIGURES", level=1)
+            doc._body._body.append(make_tof_field_para("Figure"))
+            doc.add_heading("CHAPTER 1. EXPERIMENTAL RESULTS", level=1)
+            doc.add_paragraph("Figure 1.1 shows the baseline architecture in prose.")
+            add_caption(doc, "Figure", "Baseline architecture diagram.")
+            doc.add_paragraph("Table 1.1 puts all evaluation metrics side by side.")
+            add_caption(doc, "Table", "Summary of quantitative metrics.")
+            doc.save(docx_path)
+
+            pdf_doc = fitz.open()
+            pdf_doc.set_metadata({"author": "Research Group Alpha", "title": "Synthetic Report"})
+
+            # Trang 1: LIST OF FIGURES chứa cả mục 1 dòng lẫn mục gãy 2 dòng không có dấu chấm ở dòng 1
+            p1 = pdf_doc.new_page()
+            p1.insert_text((72, 70), "LIST OF FIGURES", fontsize=14, fontname="helv")
+            p1.insert_text((72, 100), "Figure 1.1: Baseline architecture diagram. ......................... 3", fontsize=10, fontname="helv")
+            p1.insert_text((72, 120), "Figure 1.2: Extended diagnostic curves across multiple", fontsize=10, fontname="helv")
+            p1.insert_text((72, 136), "validation splits. ......................................................... 4", fontsize=10, fontname="helv")
+
+            # Trang 2: Trang nối tiếp TOF không có tiêu đề (kiểm tra lookahead 2-3 dòng độc lập)
+            p2 = pdf_doc.new_page()
+            p2.insert_text((72, 80), "Table 1.1: Summary of quantitative metrics across", fontsize=10, fontname="helv")
+            p2.insert_text((72, 96), "synthetic benchmark regimes.", fontsize=10, fontname="helv")
+            p2.insert_text((72, 112), "continued details. ........................................................ 5", fontsize=10, fontname="helv")
+
+            # Trang 3: Thân bài có câu văn tham chiếu + đúng 2 Caption thật
+            p3 = pdf_doc.new_page()
+            p3.insert_text((72, 70), "CHAPTER 1. EXPERIMENTAL RESULTS", fontsize=14, fontname="helv")
+            p3.insert_text((72, 100), "Figure 1.1 shows the baseline architecture in prose.", fontsize=11, fontname="helv")
+            p3.insert_text((72, 120), "Figure 1.2(a)", fontsize=11, fontname="helv")
+            p3.insert_text((72, 145), "Figure 1.1: Baseline architecture diagram.", fontsize=11, fontname="helv")
+            p3.insert_text((72, 175), "Table 1.1 puts all evaluation metrics side by side.", fontsize=11, fontname="helv")
+            p3.insert_text((72, 195), "Table 1.1: Summary of quantitative metrics.", fontsize=11, fontname="helv")
+
+            pdf_doc.save(pdf_path)
+            pdf_doc.close()
+
+            rep = CrossVerifier.verify_docx_vs_pdf(docx_path, pdf_path)
+            self.assertTrue(rep["passed"], msg=f"Wrapped TOF verify failed: {rep['errors']}")
+            self.assertTrue(rep["caption_match"])
+            self.assertEqual(rep["docx_dynamic_captions"], 2)
+            self.assertEqual(rep["pdf_rendered_captions"], 2)
 
 
 if __name__ == "__main__":

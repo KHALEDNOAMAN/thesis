@@ -1,7 +1,7 @@
 """
 Công cụ kiểm tra chất lượng tệp .docx trước khi xuất PDF (Pre-flight DOCX Auditor).
 
-12 nhóm kiểm tra tự động:
+15 nhóm kiểm tra tự động:
  1. eastAsia_and_cjk_fonts: Run văn bản thiếu w:eastAsia hoặc chứa font CJK fallback.
  2. em_en_dash: Dấu gạch ngang dài em-dash (—) và en-dash (–) xuất hiện trong văn xuôi.
  3. ai_cliches: Sáo ngữ AI tiếng Việt & tiếng Anh (từ references/style_de_ai.md) và nhãn lặp.
@@ -14,8 +14,12 @@ Công cụ kiểm tra chất lượng tệp .docx trước khi xuất PDF (Pre-f
 10. caption_placement: Vị trí Caption Bảng (ngay trước bảng, keep_with_next) và Hình (ngay sau ảnh/khung, đoạn trước có keep_with_next).
 11. typography_and_orphans: Heading mồ côi và toán tử lập trình thô (!=, >=, <=, ->) lọt trong văn xuôi.
 12. genre_mandatory_gate: Cổng luật bắt buộc theo thể loại (--genre) đọc từ mandatory_rules.toml.
+13. acronym_discipline: Kỷ luật chữ viết tắt song ngữ Việt/Anh (tránh định nghĩa lặp hoặc dùng trước khi định nghĩa).
+14. claim_and_citation_support: Cảnh báo khẳng định tuyệt đối phản khoa học hoặc số liệu khảo sát thiếu nguồn trên thể loại nghiên cứu/tiểu luận.
+15. omml_and_visual_hygiene: Kiểm tra cây OMML (<m:e> rỗng, <m:nor/> trên dấu trừ thuần) và tính toàn vẹn ảnh nhúng trong word/media/.
 """
 import argparse
+import io
 import pathlib
 import re
 import sys
@@ -25,8 +29,10 @@ from lxml import etree
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 W = f"{{{W_NS}}}"
 M = f"{{{M_NS}}}"
+A = f"{{{A_NS}}}"
 
 CJK_FONTS = (
     "Yu Gothic",
@@ -111,6 +117,18 @@ CAPTION_PREFIX_RE = re.compile(r"^(Hình|Bảng|Figure|Table)\s+\d+(?:\.\d+)?\s*
 TABLE_CAPTION_RE = re.compile(r"^(Bảng|Table)\b", re.IGNORECASE)
 FIGURE_CAPTION_RE = re.compile(r"^(Hình|Figure)\b", re.IGNORECASE)
 HEADING_STYLE_RE = re.compile(r"^Heading\s*([1-9])$", re.IGNORECASE)
+
+TOC_TOF_STYLE_PREFIXES = (
+    "toc",
+    "table of figures",
+    "tableoffigures",
+    "tof",
+    "table of authorities",
+    "tableofauthorities",
+    "danh mục",
+    "danh muc",
+)
+TOC_OR_PAGEREF_INSTR_RE = re.compile(r"\b(?:TOC|PAGEREF)\b", re.IGNORECASE)
 
 REF_HEADING_RE = re.compile(
     r"^(?:(?:chương|chapter)\s+\d+[\.\s]*)?(?:\d+[\.\s]+)?(?:danh\s+mục\s+)?"
@@ -450,6 +468,255 @@ def _para_style(p_el) -> str:
     return pStyle.get(f"{W}val", "") if pStyle is not None else ""
 
 
+def _load_style_name_map(zin: zipfile.ZipFile) -> dict[str, str]:
+    """Đọc ánh xạ styleId -> tên style hiển thị từ word/styles.xml (ví dụ TableofFigures -> 'table of figures')."""
+    if "word/styles.xml" not in zin.namelist():
+        return {}
+    try:
+        styles_root = etree.fromstring(zin.read("word/styles.xml"))
+    except Exception:
+        return {}
+    mapping: dict[str, str] = {}
+    for st in styles_root.findall(f"{W}style"):
+        sid = (st.get(f"{W}styleId") or "").strip()
+        name_el = st.find(f"{W}name")
+        sname = (name_el.get(f"{W}val") or "").strip() if name_el is not None else ""
+        if sid:
+            mapping[sid] = sname
+    return mapping
+
+
+def _load_theme_fonts(zin: zipfile.ZipFile) -> dict[str, str]:
+    """Đọc bảng font theo chủ đề (major/minor) từ word/theme/theme1.xml để giải mã w:eastAsiaTheme.
+
+    Lưu ý an toàn: nếu <a:ea typeface=""/> để trống (mặc định của nhiều template Office),
+    giá trị trả về là chuỗi rỗng để tuyệt đối không tin cậy nhầm eastAsiaTheme rỗng.
+    """
+    if "word/theme/theme1.xml" not in zin.namelist():
+        return {}
+    try:
+        theme_root = etree.fromstring(zin.read("word/theme/theme1.xml"))
+    except Exception:
+        return {}
+
+    font_scheme = theme_root.find(f".//{A}fontScheme")
+    if font_scheme is None:
+        return {}
+
+    mapping: dict[str, str] = {}
+    for slot_tag, prefix in (("majorFont", "major"), ("minorFont", "minor")):
+        slot_el = font_scheme.find(f"{A}{slot_tag}")
+        if slot_el is None:
+            continue
+        latin_el = slot_el.find(f"{A}latin")
+        ea_el = slot_el.find(f"{A}ea")
+        cs_el = slot_el.find(f"{A}cs")
+        latin_tf = (latin_el.get("typeface") or "").strip() if latin_el is not None else ""
+        ea_tf = (ea_el.get("typeface") or "").strip() if ea_el is not None else ""
+        cs_tf = (cs_el.get("typeface") or "").strip() if cs_el is not None else ""
+        mapping[f"{prefix}Ascii"] = latin_tf
+        mapping[f"{prefix}HAnsi"] = latin_tf
+        mapping[f"{prefix}EastAsia"] = ea_tf
+        mapping[f"{prefix}Bidi"] = cs_tf
+    return mapping
+
+
+class _EastAsiaFontResolver:
+    """Bộ giải mã kế thừa thuộc tính w:eastAsia theo chuẩn ECMA-376.
+
+    Thứ tự ưu tiên:
+    run rPr/rFonts -> run rStyle (+ chuỗi basedOn) -> paragraph pStyle (hoặc Normal mặc định, + chuỗi basedOn)
+    -> docDefaults rPrDefault/rPr/rFonts.
+    """
+
+    def __init__(self, zin: zipfile.ZipFile) -> None:
+        self.theme_fonts = _load_theme_fonts(zin)
+        self.styles: dict[str, dict] = {}
+        self.default_para_style_id: str | None = None
+        self.doc_defaults_rfonts = None
+
+        if "word/styles.xml" not in zin.namelist():
+            return
+        try:
+            styles_root = etree.fromstring(zin.read("word/styles.xml"))
+        except Exception:
+            return
+
+        self.doc_defaults_rfonts = styles_root.find(f"{W}docDefaults/{W}rPrDefault/{W}rPr/{W}rFonts")
+
+        for st in styles_root.findall(f"{W}style"):
+            sid = (st.get(f"{W}styleId") or "").strip()
+            if not sid:
+                continue
+            stype = (st.get(f"{W}type") or "").strip().lower()
+            is_default = (st.get(f"{W}default") or "").strip() == "1"
+            based_el = st.find(f"{W}basedOn")
+            based_on = (based_el.get(f"{W}val") or "").strip() if based_el is not None else ""
+            rfonts = st.find(f"{W}rPr/{W}rFonts")
+            self.styles[sid] = {
+                "type": stype,
+                "basedOn": based_on,
+                "rFonts": rfonts,
+            }
+            if stype == "paragraph" and is_default and self.default_para_style_id is None:
+                self.default_para_style_id = sid
+
+        if self.default_para_style_id is None and "Normal" in self.styles:
+            self.default_para_style_id = "Normal"
+
+    def _eval_rfonts(self, rf) -> tuple[bool, str]:
+        """Trả về (đã_xác_định_slot_eastAsia, giá_trị_font_hiệu_lực).
+
+        Nếu <w:rFonts> đặt w:eastAsiaTheme mà không có w:eastAsia tường minh:
+        chỉ chấp nhận khi theme1.xml giải mã slot đó sang một font Latin không rỗng (không CJK);
+        nếu rỗng/không giải mã được thì dừng kế thừa và trả về "" để Gate #1 báo lỗi.
+        """
+        if rf is None:
+            return False, ""
+        ea_attr = (rf.get(f"{W}eastAsia") or "").strip()
+        ea_theme = (rf.get(f"{W}eastAsiaTheme") or "").strip()
+
+        if ea_theme and not ea_attr:
+            resolved = self.theme_fonts.get(ea_theme, "").strip()
+            return True, resolved
+        if ea_attr:
+            if ea_theme:
+                theme_resolved = self.theme_fonts.get(ea_theme, "").strip()
+                if theme_resolved and CJK_RE.search(theme_resolved):
+                    return True, theme_resolved
+            return True, ea_attr
+        return False, ""
+
+    def _resolve_style_chain(self, style_id: str | None) -> tuple[bool, str]:
+        cur = (style_id or "").strip()
+        visited: set[str] = set()
+        while cur and cur not in visited:
+            visited.add(cur)
+            info = self.styles.get(cur)
+            if info is None:
+                break
+            defined, val = self._eval_rfonts(info["rFonts"])
+            if defined:
+                return True, val
+            cur = info["basedOn"]
+        return False, ""
+
+    def resolve_run(self, r_el) -> tuple[str, list[str]]:
+        """Trả về (effective_eastAsia, danh_sách_font_CJK_trực_tiếp_trên_run)."""
+        explicit_cjk: list[str] = []
+        rPr = r_el.find(f"{W}rPr")
+        run_rf = rPr.find(f"{W}rFonts") if rPr is not None else None
+
+        if run_rf is not None:
+            for attr in ("ascii", "hAnsi", "cs", "eastAsia"):
+                val = (run_rf.get(f"{W}{attr}") or "").strip()
+                if val and CJK_RE.search(val):
+                    explicit_cjk.append(val)
+            defined, val = self._eval_rfonts(run_rf)
+            if defined:
+                return val, explicit_cjk
+
+        # 2. Style ký tự của run (rStyle -> basedOn)
+        if rPr is not None:
+            rstyle_el = rPr.find(f"{W}rStyle")
+            if rstyle_el is not None:
+                defined, val = self._resolve_style_chain(rstyle_el.get(f"{W}val"))
+                if defined:
+                    return val, explicit_cjk
+
+        # 3. Style đoạn bao quanh (pStyle hoặc Normal mặc định -> basedOn)
+        parent = r_el.getparent()
+        while parent is not None and parent.tag != f"{W}p":
+            parent = parent.getparent()
+        pstyle_id = _para_style(parent) if parent is not None else ""
+        if not pstyle_id:
+            pstyle_id = self.default_para_style_id or ""
+        if pstyle_id:
+            defined, val = self._resolve_style_chain(pstyle_id)
+            if defined:
+                return val, explicit_cjk
+
+        # 4. Mặc định tài liệu docDefaults/rPrDefault/rPr/rFonts
+        defined, val = self._eval_rfonts(self.doc_defaults_rfonts)
+        if defined:
+            return val, explicit_cjk
+
+        return "", explicit_cjk
+
+
+def _advance_toc_field_stack(p_el, field_stack: list[dict]) -> bool:
+    """Cập nhật ngăn xếp trường phức hợp Word qua đoạn p_el và trả về True nếu đoạn nằm trong trường TOC/TOF.
+
+    Lưu ý bảo trì: phải gọi hàm này cho MỌI đoạn <w:p> (kể cả đoạn trống chỉ chứa <w:fldChar w:fldCharType="end"/>)
+    để đóng đúng trường TOC nhiều đoạn sau khi Microsoft Word cập nhật mục lục / danh mục hình bảng.
+    """
+    was_in_toc = any(frame["is_toc"] for frame in field_stack)
+    touched_toc = was_in_toc
+
+    for node in p_el.iter():
+        if node.tag == f"{W}fldChar":
+            ftype = (node.get(f"{W}fldCharType") or "").strip().lower()
+            if ftype == "begin":
+                field_stack.append({"in_instr": True, "instr": "", "is_toc": False})
+            elif ftype == "separate":
+                if field_stack:
+                    field_stack[-1]["in_instr"] = False
+            elif ftype == "end":
+                if field_stack:
+                    popped = field_stack.pop()
+                    if popped["is_toc"]:
+                        touched_toc = True
+        elif node.tag == f"{W}instrText":
+            if field_stack and field_stack[-1]["in_instr"]:
+                field_stack[-1]["instr"] += node.text or ""
+                if re.search(r"\bTOC\b", field_stack[-1]["instr"], re.IGNORECASE):
+                    field_stack[-1]["is_toc"] = True
+                    touched_toc = True
+
+    return touched_toc or any(frame["is_toc"] for frame in field_stack)
+
+
+def _is_toc_or_tof_paragraph(
+    p_el,
+    in_toc_field: bool = False,
+    style_name_map: dict[str, str] | None = None,
+) -> bool:
+    """Nhận diện đoạn chỉ mục Mục lục (TOC) hoặc Danh mục Hình/Bảng (TOF/LOT) do Word sinh tự động.
+
+    Lý do: sau khi Word COM chạy Fields.Update(), mỗi dòng trong Danh mục Hình/Bảng bắt đầu bằng
+    'Hình 1.1: ...' / 'Bảng 1.1: ...' / 'Figure 1.1: ...' / 'Table 1.1: ...' dễ gây báo giả ở
+    nhóm static_captions và caption_placement nếu không loại trừ.
+    """
+    if in_toc_field:
+        return True
+
+    style_val = _para_style(p_el)
+    style_candidates = [style_val]
+    if style_name_map and style_val in style_name_map:
+        style_candidates.append(style_name_map[style_val])
+    for raw_st in style_candidates:
+        norm = re.sub(r"\s+", " ", (raw_st or "").strip().lower())
+        if any(norm.startswith(prefix) for prefix in TOC_TOF_STYLE_PREFIXES):
+            return True
+
+    # Kiểm tra trường PAGEREF / TOC trong instrText hoặc fldSimple
+    joined_instr = "".join(el.text or "" for el in p_el.findall(f".//{W}instrText"))
+    if joined_instr and TOC_OR_PAGEREF_INSTR_RE.search(joined_instr):
+        return True
+    for fld in p_el.findall(f".//{W}fldSimple"):
+        instr = fld.get(f"{W}instr") or ""
+        if TOC_OR_PAGEREF_INSTR_RE.search(instr):
+            return True
+
+    # Kiểm tra siêu liên kết nội bộ tới bookmark _Toc* của Word
+    for hyp in p_el.findall(f".//{W}hyperlink"):
+        anchor = hyp.get(f"{W}anchor") or ""
+        if anchor.startswith("_Toc"):
+            return True
+
+    return False
+
+
 def _has_keep_with_next(p_el) -> bool:
     pPr = p_el.find(f"{W}pPr")
     if pPr is None:
@@ -653,6 +920,201 @@ def _doc_has_omml_r_squared(doc_root) -> bool:
     return False
 
 
+# Danh sách chữ viết tắt phổ thông được miễn định nghĩa (Cổng 13)
+DEFAULT_ACRONYM_ALLOWLIST = frozenset(
+    {
+        "PDF", "DOCX", "URL", "DOI", "ISBN", "ISSN", "ORCID", "HTML", "CSS", "SQL",
+        "JSON", "XML", "CSV", "HTTP", "HTTPS", "TCP", "UDP", "IP", "LAN", "WAN",
+        "VLAN", "OSPF", "EIGRP", "RIP", "DHCP", "DNS", "NAT", "ACL", "VPN", "SSH",
+        "RAM", "CPU", "GPU", "SSD", "API", "SDK", "CLI", "UI", "UX", "AI", "ML",
+        "LLM", "OLS", "SVD", "QR", "LU", "REF", "RREF", "ANOVA", "VIF", "RMSE",
+        "MAE", "MSE", "SSE", "SSR", "AIC", "BIC", "LOOCV", "CI", "PI", "SD", "SE",
+        "IQR", "PRISMA", "IMRaD", "SRS", "UML", "ERD", "CRUD", "REST", "JWT", "APA",
+        "IEEE", "ISO", "NDA", "OMML", "PNG", "SVG", "DPI", "UTF", "ASCII", "COM",
+        "PhD", "MSc", "BSc", "BA", "MA", "MD", "ThS", "TS", "PGS", "GS", "SV", "GV",
+        "MSSV", "GVHD", "TP", "TPHCM", "VN", "EN", "US", "USA", "UK", "EU", "UN",
+        "WHO", "UNESCO", "WTO", "ASEAN", "GDP", "FDI", "CPI", "ROI", "KPI", "SWOT",
+        "PESTEL", "NPV", "IRR", "ESG", "DC", "AC", "CNTT", "CSDL", "NCKH", "STT",
+        "AM", "PM", "II", "III", "IV", "VI", "VII", "VIII", "IX", "XI", "XII",
+        "DNA", "RNA", "HIV", "AIDS", "IQ", "GHz", "MHz", "MPa", "GPa", "WCAG",
+    }
+)
+
+# Nhận diện định nghĩa viết tắt dạng "... cụm từ đầy đủ (ABBR)" trong câu tiếng Việt/tiếng Anh
+_ACRONYM_DEF_RE = re.compile(
+    r"(?P<before>(?:[^\W\d_][\w\-]*\s+){1,8})\(\s*(?P<abbr>[A-Z][A-Z0-9]{1,5})\s*\)",
+    re.UNICODE,
+)
+_ACRONYM_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])([A-Z]{2,6})(?![A-Za-z0-9_])")
+_ABSTRACT_HEADING_RE = re.compile(r"^(?:tóm\s+tắt|abstract)\s*$", re.IGNORECASE)
+
+# Cổng 14: Cụm khẳng định tuyệt đối phản khoa học hoặc số liệu khảo sát bịa thiếu nguồn
+_EMPIRICAL_CLAIM_GENRES = frozenset(
+    {
+        "research_imrad",
+        "literature_review",
+        "thesis_capstone",
+        "essay_political_social",
+        "case_study_econ_biz",
+    }
+)
+_ABSOLUTE_OVERCLAIM_RE = re.compile(
+    r"(?:chứng\s+minh\s+tuyệt\s+đối\s+100%|khẳng\s+định\s+tuyệt\s+đối\s+không\s+bao\s+giờ\s+sai|"
+    r"proves?\s+with\s+100%\s+certainty|definitively\s+proves?\s+in\s+all\s+cases)",
+    re.IGNORECASE | re.UNICODE,
+)
+_SURVEY_UNSUPPORTED_RE = re.compile(
+    r"(?:khảo\s+sát\s+(?:thực\s+tế\s+)?(?:trên\s+)?\d{2,5}\s+(?:sinh\s+viên|người|doanh\s+nghiệp|khách\s+hàng)[^.\n]{0,60}\d{1,3}(?:[.,]\d+)?\s*%)",
+    re.IGNORECASE | re.UNICODE,
+)
+_DATA_TABLE_OR_CITE_HINT_RE = re.compile(
+    r"(?:\b(?:bảng|hình|table|figure)\s+\d|\[\d{1,3}\]|\([A-ZÀ-Ỹ][A-Za-zÀ-ỹ\s&\.]{1,40},\s*(?:19|20)\d{2}\))",
+    re.IGNORECASE | re.UNICODE,
+)
+
+
+def _local_tag(el) -> str:
+    """Trả về tên thẻ XML cục bộ không kèm namespace URI."""
+    tag = el.tag
+    if not isinstance(tag, str):
+        return ""
+    return tag.split("}", 1)[1] if "}" in tag else tag
+
+
+def _check_acronym_discipline(body_children, style_name_map: dict[str, str]) -> list[str]:
+    """Cổng 13: Kiểm tra kỷ luật định nghĩa chữ viết tắt song ngữ (tránh tái định nghĩa nhiều lần / dùng trước định nghĩa)."""
+    findings: list[str] = []
+    scope = "body"
+    in_refs = False
+    toc_stack: list[dict] = []
+    seen_defs: dict[tuple[str, str], list[int]] = {}
+    first_use_before_def: dict[tuple[str, str], int] = {}
+
+    for idx, child in enumerate(body_children, start=1):
+        if _local_tag(child) != "p":
+            continue
+        in_toc = _advance_toc_field_stack(child, toc_stack)
+        p_style = _para_style(child)
+        txt = _para_text(child).strip()
+        if not txt or _is_toc_or_tof_paragraph(child, in_toc, style_name_map):
+            continue
+        if CAPTION_PREFIX_RE.match(txt) or p_style.lower() == "caption":
+            continue
+
+        if REF_HEADING_RE.match(txt):
+            in_refs = True
+            continue
+        if in_refs:
+            continue
+        if _ABSTRACT_HEADING_RE.match(txt):
+            scope = "abstract"
+            continue
+        if HEADING_STYLE_RE.match(p_style):
+            if scope == "abstract" and not _ABSTRACT_HEADING_RE.match(txt):
+                scope = "body"
+            continue
+
+        # Dùng _para_prose_text để chỉ đọc văn xuôi ngoài code monospace và ngoài công thức OMML
+        prose_only = _para_prose_text(child).strip()
+        if not prose_only:
+            continue
+
+        def_spans: list[tuple[int, int, str]] = []
+        for m in _ACRONYM_DEF_RE.finditer(prose_only):
+            abbr = m.group("abbr")
+            if abbr in DEFAULT_ACRONYM_ALLOWLIST:
+                continue
+            key = (scope, abbr)
+            seen_defs.setdefault(key, []).append(idx)
+            def_spans.append((m.start("abbr"), m.end("abbr"), abbr))
+
+        # Quét việc dùng chữ viết tắt trần trong đoạn để phát hiện `defined_after_use`
+        for tm in _ACRONYM_TOKEN_RE.finditer(prose_only):
+            tok = tm.group(1)
+            if tok in DEFAULT_ACRONYM_ALLOWLIST:
+                continue
+            if any(s <= tm.start(1) and tm.end(1) <= e for s, e, _ in def_spans):
+                continue
+            key = (scope, tok)
+            if key not in seen_defs and key not in first_use_before_def:
+                first_use_before_def[key] = idx
+
+    for (sc, abbr), def_lines in sorted(seen_defs.items()):
+        if len(def_lines) > 1:
+            findings.append(
+                f"[defined_again] Chữ viết tắt '{abbr}' trong phạm vi '{sc}' bị định nghĩa lặp {len(def_lines)} lần "
+                f"(tại các đoạn {def_lines[:5]}). Chỉ nên định nghĩa ở lần xuất hiện đầu tiên."
+            )
+        if (sc, abbr) in first_use_before_def and first_use_before_def[(sc, abbr)] < def_lines[0]:
+            findings.append(
+                f"[defined_after_use] Chữ viết tắt '{abbr}' được dùng trước tại đoạn {first_use_before_def[(sc, abbr)]} "
+                f"nhưng tới đoạn {def_lines[0]} mới định nghĩa trong phạm vi '{sc}'."
+            )
+
+    return findings
+
+
+def _check_omml_and_visual_hygiene(zin: zipfile.ZipFile, doc_root) -> list[str]:
+    """Cổng 15: Xác thực cây OMML (không <m:e> rỗng, không <m:nor/> trên dấu trừ thuần) và ảnh nhúng hợp lệ."""
+    findings: list[str] = []
+
+    # 15a. Kiểm tra các thẻ OMML dễ vỡ cấu trúc hoặc hỏng dấu trừ khi Word lưu
+    empty_e_parents = {"sSub", "sSup", "sSubSup", "rad", "acc", "bar", "limUpp", "limLow"}
+    empty_e_count = 0
+    bad_minus_nor_count = 0
+
+    for om in doc_root.findall(f".//{M}oMath"):
+        for el in om.iter():
+            tag = _local_tag(el)
+            if tag in empty_e_parents:
+                e_node = el.find(f"{M}e")
+                if e_node is not None and len(e_node) == 0 and not (e_node.text or "").strip():
+                    empty_e_count += 1
+        for mr in om.findall(f".//{M}r"):
+            rPr = mr.find(f"{M}rPr")
+            if rPr is None or rPr.find(f"{M}nor") is None:
+                continue
+            txt = "".join(t.text or "" for t in mr.findall(f"{M}t"))
+            if not any(ch.isalpha() for ch in txt) and ("-" in txt or "\u2212" in txt):
+                bad_minus_nor_count += 1
+
+    if empty_e_count > 0:
+        findings.append(
+            f"[omml_empty_slot] Phát hiện {empty_e_count} thẻ <m:e> rỗng trong công thức OMML (Word sẽ hiển thị ô vuông nét đứt)."
+        )
+    if bad_minus_nor_count > 0:
+        findings.append(
+            f"[omml_minus_nor] Phát hiện {bad_minus_nor_count} run thuần dấu trừ/số có thẻ <m:nor/> "
+            "(khi mở và lưu bằng Word, dấu trừ toán học U+2212 sẽ nhảy về gạch nối ngắn '-'). Chạy sanitize_docx_package() để tự sửa."
+        )
+
+    # 15b. Kiểm tra ảnh raster nhúng trong word/media/ không rỗng/hỏng
+    raster_exts = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
+    for name in zin.namelist():
+        if not name.startswith("word/media/"):
+            continue
+        ext = pathlib.Path(name).suffix.lower()
+        if ext not in raster_exts:
+            continue
+        raw = zin.read(name)
+        if len(raw) == 0:
+            findings.append(f"[visual_empty_image] Tệp ảnh nhúng bị rỗng 0 byte: {name}")
+            continue
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(raw)) as im:
+                w, h = im.size
+                if w < 40 or h < 40:
+                    findings.append(
+                        f"[visual_tiny_image] Ảnh nhúng {name} kích thước quá nhỏ ({w}x{h} px), dễ bị mờ/vỡ khi in."
+                    )
+        except Exception as exc:
+            findings.append(f"[visual_corrupt_image] Không đọc được tệp ảnh nhúng {name}: {exc}")
+
+    return findings
+
+
 def check_docx(
     docx_path: pathlib.Path,
     cliches: list[str],
@@ -660,7 +1122,7 @@ def check_docx(
     genre: str | None = None,
     rules_path: pathlib.Path | None = None,
 ) -> dict[str, list[str]]:
-    """Chạy toàn bộ 12 nhóm kiểm tra trên một tệp .docx và trả về từ điển nhóm lỗi/cảnh báo."""
+    """Chạy toàn bộ 15 nhóm kiểm tra trên một tệp .docx và trả về từ điển nhóm lỗi/cảnh báo."""
     if not docx_path.is_file():
         raise FileNotFoundError(f"Không tìm thấy tệp DOCX: {docx_path}")
 
@@ -677,6 +1139,9 @@ def check_docx(
         "caption_placement": [],
         "typography_and_orphans": [],
         "genre_mandatory_gate": [],
+        "acronym_discipline": [],
+        "claim_and_citation_support": [],
+        "omml_and_visual_hygiene": [],
     }
 
     with zipfile.ZipFile(docx_path, "r") as zin:
@@ -696,8 +1161,10 @@ def check_docx(
                     )
 
         doc_root = etree.fromstring(zin.read("word/document.xml"))
+        style_name_map = _load_style_name_map(zin)
+        font_resolver = _EastAsiaFontResolver(zin)
 
-        # 1. Kiểm tra rFonts/eastAsia trên tất cả run có chữ trong document/header/footer
+        # 1. Kiểm tra hiệu lực w:eastAsia theo chuẩn kế thừa ECMA-376 trên mọi run có chữ trong document/header/footer
         missing_ea_count = 0
         missing_ea_samples: list[str] = []
         for part_name in xml_parts:
@@ -706,21 +1173,22 @@ def check_docx(
                 txt = "".join(t.text or "" for t in r.findall(f"{W}t"))
                 if not txt.strip():
                     continue
-                rPr = r.find(f"{W}rPr")
-                rFonts = rPr.find(f"{W}rFonts") if rPr is not None else None
-                if rFonts is None or not rFonts.get(f"{W}eastAsia"):
+                effective_ea, explicit_cjk = font_resolver.resolve_run(r)
+                if explicit_cjk:
+                    issues["eastAsia_and_cjk_fonts"].append(
+                        f"{part_name}: run {txt.strip()[:30]!r} dùng font CJK {sorted(set(explicit_cjk))}"
+                    )
+                if not effective_ea:
                     missing_ea_count += 1
                     if len(missing_ea_samples) < 5:
                         missing_ea_samples.append(f"{part_name}: {txt.strip()[:40]!r}")
-                else:
-                    ea_val = rFonts.get(f"{W}eastAsia", "")
-                    if CJK_RE.search(ea_val):
-                        issues["eastAsia_and_cjk_fonts"].append(
-                            f"{part_name}: run {txt.strip()[:30]!r} dùng w:eastAsia={ea_val!r}"
-                        )
+                elif CJK_RE.search(effective_ea) and effective_ea not in explicit_cjk:
+                    issues["eastAsia_and_cjk_fonts"].append(
+                        f"{part_name}: run {txt.strip()[:30]!r} kế thừa w:eastAsia={effective_ea!r}"
+                    )
         if missing_ea_count:
             issues["eastAsia_and_cjk_fonts"].append(
-                f"{missing_ea_count} run có chữ bị thiếu thuộc tính w:eastAsia (ví dụ: {', '.join(missing_ea_samples)})"
+                f"{missing_ea_count} run có chữ bị thiếu hoặc chưa giải mã được w:eastAsia (ví dụ: {', '.join(missing_ea_samples)})"
             )
 
         body = doc_root.find(f"{W}body")
@@ -738,9 +1206,10 @@ def check_docx(
         para_idx = 0
         tbl_idx = 0
 
-        # Biến theo dõi cho các nhóm kiểm tra 9, 10, 11, 12
+        # Biến theo dõi cho các nhóm kiểm tra 9, 10, 11, 12 và trạng thái trường TOC/TOF
         last_open_heading: tuple[int, int, str, str] | None = None
         in_references_section = False
+        toc_field_stack: list[dict] = []
         body_prose_segments: list[str] = []
         ref_entries: list[str] = []
         candidate_headings: list[str] = []
@@ -750,6 +1219,12 @@ def check_docx(
             tag = etree.QName(child).localname
             if tag == "p":
                 para_idx += 1
+                in_toc_field = _advance_toc_field_stack(child, toc_field_stack)
+                is_toc_or_tof = _is_toc_or_tof_paragraph(
+                    child,
+                    in_toc_field=in_toc_field,
+                    style_name_map=style_name_map,
+                )
                 txt = _para_text(child)
                 stripped = txt.strip()
                 style_val = _para_style(child)
@@ -825,42 +1300,44 @@ def check_docx(
                         body_prose_segments.append(prose_txt)
 
                 # 5. Caption không phải trường động & 10. Vị trí Caption (caption_placement)
-                cap_kind = _classify_caption(child, stripped)
-                if cap_kind is not None or style_val.lower() == "caption" or bool(CAPTION_PREFIX_RE.match(stripped)):
-                    has_field = (
-                        child.find(f".//{W}fldSimple") is not None
-                        or child.find(f".//{W}fldChar") is not None
-                    )
-                    if not has_field:
-                        issues["static_captions"].append(
-                            f"Đoạn #{para_idx}: chú thích gõ tĩnh không có field SEQ/STYLEREF ({stripped[:70]!r})"
+                # Bỏ qua các dòng chỉ mục trong Mục lục (TOC) và Danh mục Hình/Bảng (TOF/LOT) do Word sinh
+                if not is_toc_or_tof:
+                    cap_kind = _classify_caption(child, stripped)
+                    if cap_kind is not None or style_val.lower() == "caption" or bool(CAPTION_PREFIX_RE.match(stripped)):
+                        has_field = (
+                            child.find(f".//{W}fldSimple") is not None
+                            or child.find(f".//{W}fldChar") is not None
                         )
-                    if cap_kind == "table":
-                        next_el = body_elems[elem_idx + 1] if elem_idx + 1 < len(body_elems) else None
-                        if next_el is None or etree.QName(next_el).localname != "tbl":
-                            issues["caption_placement"].append(
-                                f"Đoạn #{para_idx}: Caption Bảng/Table phải nằm ngay trước bảng (<w:tbl>) ({stripped[:65]!r})"
+                        if not has_field:
+                            issues["static_captions"].append(
+                                f"Đoạn #{para_idx}: chú thích gõ tĩnh không có field SEQ/STYLEREF ({stripped[:70]!r})"
                             )
-                        if not _has_keep_with_next(child):
-                            issues["caption_placement"].append(
-                                f"Đoạn #{para_idx}: Caption Bảng/Table thiếu keep_with_next ({stripped[:65]!r})"
-                            )
-                    elif cap_kind == "figure":
-                        prev_el = body_elems[elem_idx - 1] if elem_idx - 1 >= 0 else None
-                        if prev_el is None:
-                            issues["caption_placement"].append(
-                                f"Đoạn #{para_idx}: Caption Hình/Figure phải nằm ngay sau đoạn ảnh hoặc khung chèn ảnh ({stripped[:65]!r})"
-                            )
-                        else:
-                            is_anchor, anchor_kwn = _is_figure_anchor(prev_el)
-                            if not is_anchor:
+                        if cap_kind == "table":
+                            next_el = body_elems[elem_idx + 1] if elem_idx + 1 < len(body_elems) else None
+                            if next_el is None or etree.QName(next_el).localname != "tbl":
+                                issues["caption_placement"].append(
+                                    f"Đoạn #{para_idx}: Caption Bảng/Table phải nằm ngay trước bảng (<w:tbl>) ({stripped[:65]!r})"
+                                )
+                            if not _has_keep_with_next(child):
+                                issues["caption_placement"].append(
+                                    f"Đoạn #{para_idx}: Caption Bảng/Table thiếu keep_with_next ({stripped[:65]!r})"
+                                )
+                        elif cap_kind == "figure":
+                            prev_el = body_elems[elem_idx - 1] if elem_idx - 1 >= 0 else None
+                            if prev_el is None:
                                 issues["caption_placement"].append(
                                     f"Đoạn #{para_idx}: Caption Hình/Figure phải nằm ngay sau đoạn ảnh hoặc khung chèn ảnh ({stripped[:65]!r})"
                                 )
-                            elif not anchor_kwn:
-                                issues["caption_placement"].append(
-                                    f"Đoạn #{para_idx}: Đoạn ảnh/khung ảnh liền trước Caption Hình/Figure thiếu keep_with_next ({stripped[:65]!r})"
-                                )
+                            else:
+                                is_anchor, anchor_kwn = _is_figure_anchor(prev_el)
+                                if not is_anchor:
+                                    issues["caption_placement"].append(
+                                        f"Đoạn #{para_idx}: Caption Hình/Figure phải nằm ngay sau đoạn ảnh hoặc khung chèn ảnh ({stripped[:65]!r})"
+                                    )
+                                elif not anchor_kwn:
+                                    issues["caption_placement"].append(
+                                        f"Đoạn #{para_idx}: Đoạn ảnh/khung ảnh liền trước Caption Hình/Figure thiếu keep_with_next ({stripped[:65]!r})"
+                                    )
 
                 # 11b. Toán tử lập trình thô trong văn xuôi thường (bỏ qua Consolas & OMML)
                 prose_only = _para_prose_text(child).strip()
@@ -1073,12 +1550,36 @@ def check_docx(
                             f"[apa_jars_stats] Thiếu chỉ số thống kê cốt lõi chuẩn APA JARS: {', '.join(missing_stats)}."
                         )
 
+        # 13. Kỷ luật chữ viết tắt song ngữ Việt/Anh
+        body_el = doc_root.find(f"{W}body")
+        if body_el is not None:
+            issues["acronym_discipline"].extend(_check_acronym_discipline(list(body_el), style_name_map))
+
+        # 14. Bậc thang khẳng định & số liệu khảo sát thiếu nguồn (trên nhóm thể loại nghiên cứu/tiểu luận)
+        genre_norm = (genre or "").strip().lower()
+        if genre_norm in _EMPIRICAL_CLAIM_GENRES and body_el is not None:
+            for p_idx, p_el in enumerate(body_el.findall(f"{W}p"), start=1):
+                ptxt = _para_prose_text(p_el).strip()
+                if not ptxt:
+                    continue
+                if _ABSOLUTE_OVERCLAIM_RE.search(ptxt):
+                    issues["claim_and_citation_support"].append(
+                        f"[claim_overstatement] Đoạn {p_idx}: phát hiện khẳng định tuyệt đối quá mức bằng chứng ({ptxt[:90]!r})."
+                    )
+                if _SURVEY_UNSUPPORTED_RE.search(ptxt) and not _DATA_TABLE_OR_CITE_HINT_RE.search(ptxt):
+                    issues["claim_and_citation_support"].append(
+                        f"[uncited_survey_claim] Đoạn {p_idx}: nêu số liệu khảo sát nhưng chưa trích dẫn nguồn hoặc dẫn chiếu Bảng/Hình ({ptxt[:90]!r})."
+                    )
+
+        # 15. Vệ sinh cây OMML & ảnh nhúng
+        issues["omml_and_visual_hygiene"].extend(_check_omml_and_visual_hygiene(zin, doc_root))
+
     return issues
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Kiểm tra chất lượng tệp .docx (12 nhóm: font eastAsia, em/en-dash, sáo ngữ AI, heading, caption động & vị trí, tblHeader, đoạn trống, placeholder, song ánh trích dẫn, heading mồ côi/toán tử thô, luật bắt buộc theo thể loại)."
+        description="Kiểm tra chất lượng tệp .docx (15 nhóm: font eastAsia, em/en-dash, sáo ngữ AI, heading, caption động & vị trí, tblHeader, đoạn trống, placeholder, song ánh trích dẫn, heading mồ côi/toán tử thô, luật thể loại, kỷ luật viết tắt, bậc khẳng định & vệ sinh OMML/ảnh)."
     )
     parser.add_argument("docx_files", nargs="+", help="Một hoặc nhiều tệp .docx cần kiểm tra.")
     parser.add_argument(

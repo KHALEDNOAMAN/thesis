@@ -66,13 +66,35 @@ CJK_FALLBACK_PATTERNS = (
     "MS PMincho",
 )
 _CJK_RE = re.compile("|".join(re.escape(p) for p in CJK_FALLBACK_PATTERNS), re.IGNORECASE)
+# Regex không quay lui ăn dấu chấm số thập phân (tránh khớp nhầm "Hình 1.1 mô tả...", "Figure 1.2(a)")
 _PDF_CAPTION_LINE_RE = re.compile(
-    r"^(Hình|Bảng|Figure|Table)\s+\d+(?:\.\d+)?\s*[:.]",
+    r"^(Hình|Bảng|Figure|Table)\s+\d+(?:\.\d+)*(?!\d)\s*(?::|\.(?=\s+\S))",
     re.IGNORECASE,
 )
+_TOF_SECTION_HEADING_RE = re.compile(
+    r"^(?:DANH\s+MỤC\s+(?:HÌNH(?:\s+VẼ|\s+ẢNH)?|BẢNG(?:\s+BIỂU)?)"
+    r"|LIST\s+OF\s+(?:FIGURES|TABLES))\s*$",
+    re.IGNORECASE,
+)
+_MAJOR_NON_TOF_HEADING_RE = re.compile(
+    r"^(?:(?:CHƯƠNG|CHAPTER)\s+\d+\b|MỤC\s+LỤC$|TABLE\s+OF\s+CONTENTS$"
+    r"|DANH\s+MỤC\s+(?:CHỮ\s+VIẾT\s+TẮT|TỪ\s+VIẾT\s+TẮT|KÝ\s+HIỆU)\b"
+    r"|ABBREVIATIONS$|LIST\s+OF\s+ABBREVIATIONS$"
+    r"|TÀI\s+LIỆU\s+THAM\s+KHẢO$|REFERENCES$|PHỤ\s+LỤC\b|APPENDIX\b"
+    r"|TÓM\s+TẮT$|ABSTRACT$|LỜI\s+(?:MỞ\s+ĐẦU|CẢM\s+ƠN|CAM\s+ĐOAN)$)",
+    re.IGNORECASE,
+)
+_TOF_DOT_LEADER_RE = re.compile(r"\.{3,}\s*[ivxlcdmIVXLCDM\d]+\s*$")
 _DOCX_CAPTION_PREFIX_RE = re.compile(
     r"^(Hình|Bảng|Figure|Table)\b",
     re.IGNORECASE,
+)
+_DOCX_SKIP_STYLE_PREFIXES = (
+    "toc",
+    "table of figures",
+    "tableoffigures",
+    "tof",
+    "danh mục",
 )
 _HEADING1_STYLE_RE = re.compile(r"^Heading\s*1$", re.IGNORECASE)
 
@@ -732,8 +754,18 @@ class CrossVerifier:
             if _HEADING1_STYLE_RE.match(style_name) or _HEADING1_STYLE_RE.match(style_val):
                 docx_heading1.append(txt)
 
+            # Bỏ qua mọi đoạn thuộc style mục lục / danh mục hình-bảng để tránh đếm nhầm trên phía DOCX
+            style_name_low = _normalize_text(style_name).lower()
+            style_val_low = _normalize_text(style_val).lower()
+            is_toc_or_tof_style = any(
+                style_name_low.startswith(pref) or style_val_low.startswith(pref)
+                for pref in _DOCX_SKIP_STYLE_PREFIXES
+            )
+            if is_toc_or_tof_style:
+                continue
+
             # Kiểm tra Caption động có chứa trường SEQ trong XML
-            is_cap_style = style_name.lower() == "caption" or style_val.lower() == "caption"
+            is_cap_style = style_name_low == "caption" or style_val_low == "caption"
             is_cap_prefix = bool(_DOCX_CAPTION_PREFIX_RE.match(txt))
             if is_cap_style or is_cap_prefix:
                 instr_blobs: list[str] = []
@@ -744,6 +776,11 @@ class CrossVerifier:
                 joined_instr = " ".join(instr_blobs).upper()
                 if "SEQ" in joined_instr:
                     docx_dynamic_captions.append(txt)
+
+        # Chuẩn bị tập tiêu đề Heading 1 không phải mục lục hình/bảng để nhận diện điểm thoát vùng TOF
+        non_tof_h1_low = {
+            h1.lower() for h1 in docx_heading1 if not _TOF_SECTION_HEADING_RE.match(h1)
+        }
 
         # 2. Đọc và quét toàn diện PDF bằng PyMuPDF
         pdf_doc = fitz.open(abs_pdf)
@@ -774,15 +811,39 @@ class CrossVerifier:
                     if tok.lower() in txt_low:
                         bad_token_hits.append((page_no, tok))
 
-                for raw_line in raw_txt.splitlines():
-                    line = _normalize_text(raw_line)
-                    if not line:
+                norm_lines = [_normalize_text(rl) for rl in raw_txt.splitlines()]
+                lines = [ln for ln in norm_lines if ln]
+                in_tof_section = False
+
+                for k, line in enumerate(lines):
+                    # (a) Bỏ qua toàn bộ mục nằm dưới tiêu đề Danh mục Hình/Bảng (TOF/LOT) đến khi sang mục lớn mới
+                    if _TOF_SECTION_HEADING_RE.match(line):
+                        in_tof_section = True
                         continue
-                    # Bỏ qua các dòng mục lục hình/bảng có dấu chấm dẫn (dot leaders) để tránh đếm trùng
-                    if re.search(r"\.{3,}", line):
+                    if in_tof_section:
+                        if _MAJOR_NON_TOF_HEADING_RE.match(line) or line.lower() in non_tof_h1_low:
+                            in_tof_section = False
+                        else:
+                            continue
+
+                    if not _PDF_CAPTION_LINE_RE.match(line):
                         continue
-                    if _PDF_CAPTION_LINE_RE.match(line):
-                        pdf_rendered_captions.append(line)
+
+                    # (b) Bỏ qua mục TOF/LOT có dấu chấm dẫn ở chính dòng này hoặc bị gãy xuống 1–2 dòng tiếp theo
+                    if re.search(r"\.{3,}", line) or _TOF_DOT_LEADER_RE.search(line):
+                        continue
+                    is_wrapped_tof = False
+                    for nxt_idx in range(k + 1, min(len(lines), k + 3)):
+                        nxt_line = lines[nxt_idx]
+                        if _PDF_CAPTION_LINE_RE.match(nxt_line):
+                            break
+                        if _TOF_DOT_LEADER_RE.search(nxt_line):
+                            is_wrapped_tof = True
+                            break
+                    if is_wrapped_tof:
+                        continue
+
+                    pdf_rendered_captions.append(line)
         finally:
             pdf_doc.close()
 

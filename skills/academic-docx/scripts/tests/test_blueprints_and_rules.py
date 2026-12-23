@@ -77,9 +77,13 @@ class TestCheckDocxV2(unittest.TestCase):
             doc = docx.Document()
             dh.configure_normal_style(doc)
 
-            # Nhóm 1: run thiếu w:eastAsia (tạo trực tiếp qua add_run không gọi set_rfonts_all)
+            # Nhóm 1: run đặt eastAsiaTheme không bảo vệ (minorEastAsia rỗng trong theme) và thiếu w:eastAsia
             p_raw = doc.add_paragraph()
-            p_raw.add_run("Đoạn văn thiếu thuộc tính font châu Á.")
+            r_raw = p_raw.add_run("Đoạn văn thiếu thuộc tính font châu Á tường minh.")
+            rPr_raw = r_raw._element.get_or_add_rPr()
+            rf_raw = etree.SubElement(rPr_raw, f"{cd.W}rFonts")
+            rf_raw.set(f"{cd.W}ascii", "Times New Roman")
+            rf_raw.set(f"{cd.W}eastAsiaTheme", "minorEastAsia")
 
             # Nhóm 2 (em-dash), 3 (cliché AI), 8 (placeholder)
             dh.add_plain_paragraph(doc, "Phân tích — nội dung đóng vai trò then chốt cần TODO hoàn thiện.")
@@ -116,6 +120,104 @@ class TestCheckDocxV2(unittest.TestCase):
             self.assertTrue(issues["tables_missing_tblHeader"], "Phải bắt được bảng thiếu tblHeader")
             self.assertTrue(issues["consecutive_empty_paras"], "Phải bắt được 2 đoạn trống liên tiếp")
             self.assertTrue(issues["placeholders"], "Phải bắt được placeholder TODO")
+
+    def test_group1_ecma376_inheritance_and_sanitize_coverage(self) -> None:
+        """Kiểm chứng kế thừa ECMA-376 cho w:eastAsia (sau Word COM) và bao phủ sanitize_docx_package."""
+        W = cd.W
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # (a) Tài liệu kiểu Word COM sau doc.Save(): run trong body/header/footer bị lược bỏ <w:rFonts>,
+            # thừa kế w:eastAsia="Times New Roman" từ docDefaults; đồng thời kiểm tra sanitize header/footer & Consolas
+            p_com = pathlib.Path(tmpdir) / "word_com_inherited.docx"
+            doc = docx.Document()
+            # Gắn header có run chứa font CJK giả lập và footer có run bị lược bỏ <w:rFonts>
+            hdr_r = doc.sections[0].header.paragraphs[0].add_run("Tiêu đề trang mẫu")
+            hdr_rf = etree.SubElement(hdr_r._element.get_or_add_rPr(), f"{W}rFonts")
+            hdr_rf.set(f"{W}ascii", "Times New Roman")
+            hdr_rf.set(f"{W}eastAsia", "Yu Gothic")
+            doc.sections[0].footer.paragraphs[0].add_run("Trang 1")
+
+            # Run văn bản thường không có <w:rFonts> (giống kết quả Word COM lược bỏ rFonts trùng docDefaults)
+            doc.add_paragraph().add_run("Đoạn văn kế thừa font từ mặc định tài liệu sau khi Word lưu.")
+            # Run mã nguồn Consolas thiếu w:eastAsia -> sanitize_docx_package phải gắn w:eastAsia="Consolas"
+            code_r = doc.add_paragraph().add_run("print(42)")
+            code_rf = etree.SubElement(code_r._element.get_or_add_rPr(), f"{W}rFonts")
+            code_rf.set(f"{W}ascii", "Consolas")
+            code_rf.set(f"{W}hAnsi", "Consolas")
+
+            doc.save(str(p_com))
+            dh.sanitize_docx_package(
+                str(p_com),
+                author="Nguyễn Văn A",
+                title="Kiểm thử kế thừa font",
+                subject="Test",
+            )
+
+            # Xác nhận sanitize_docx_package đã chuẩn hóa docDefaults, header1.xml và Consolas
+            with zipfile.ZipFile(p_com, "r") as zin:
+                styles_root = etree.fromstring(zin.read("word/styles.xml"))
+                dd_rf = styles_root.find(f"{W}docDefaults/{W}rPrDefault/{W}rPr/{W}rFonts")
+                self.assertIsNotNone(dd_rf)
+                self.assertEqual(dd_rf.get(f"{W}eastAsia"), "Times New Roman")
+                self.assertIsNone(dd_rf.get(f"{W}eastAsiaTheme"))
+
+                doc_root = etree.fromstring(zin.read("word/document.xml"))
+                consolas_rfs = [
+                    rf for rf in doc_root.findall(f".//{W}rFonts")
+                    if (rf.get(f"{W}ascii") or "").lower() == "consolas"
+                ]
+                self.assertTrue(consolas_rfs)
+                self.assertEqual(consolas_rfs[0].get(f"{W}eastAsia"), "Consolas")
+
+                hdr_xml = zin.read("word/header1.xml").decode("utf-8", errors="ignore")
+                self.assertNotIn("Yu Gothic", hdr_xml)
+
+            issues_com = cd.check_docx(p_com, cliches=self.cliches)
+            self.assertEqual(
+                issues_com["eastAsia_and_cjk_fonts"],
+                [],
+                f"Run kế thừa docDefaults w:eastAsia='Times New Roman' không được báo lỗi: {issues_com['eastAsia_and_cjk_fonts']}",
+            )
+
+            # (b1) Tài liệu chưa vệ sinh: docDefaults mặc định chỉ có eastAsiaTheme='minorEastAsia' -> PHẢI bị bắt
+            p_unclean = pathlib.Path(tmpdir) / "uncleaned_default.docx"
+            doc_u = docx.Document()
+            doc_u.add_paragraph("Đoạn văn chưa khai báo w:eastAsia ở cả run lẫn styles.")
+            doc_u.save(str(p_unclean))
+            issues_u = cd.check_docx(p_unclean, cliches=self.cliches)
+            self.assertTrue(
+                issues_u["eastAsia_and_cjk_fonts"],
+                "Tài liệu chưa có w:eastAsia ở docDefaults/style phải bị Gate #1 bắt",
+            )
+
+            # (b2) Tài liệu đã sanitize docDefaults nhưng có run ghi đè eastAsiaTheme='minorEastAsia' không bảo vệ -> PHẢI bị bắt
+            p_theme = pathlib.Path(tmpdir) / "unguarded_theme.docx"
+            doc_t = docx.Document()
+            dh.configure_normal_style(doc_t)
+            r_t = doc_t.add_paragraph().add_run("Run ghi đè eastAsiaTheme rỗng.")
+            rf_t = etree.SubElement(r_t._element.get_or_add_rPr(), f"{W}rFonts")
+            rf_t.set(f"{W}ascii", "Times New Roman")
+            rf_t.set(f"{W}eastAsiaTheme", "minorEastAsia")
+            doc_t.save(str(p_theme))
+            issues_t = cd.check_docx(p_theme, cliches=self.cliches)
+            self.assertTrue(
+                issues_t["eastAsia_and_cjk_fonts"],
+                "Run có w:eastAsiaTheme='minorEastAsia' không bảo vệ phải bị Gate #1 bắt",
+            )
+
+            # (b3) Tài liệu có run dùng font CJK Yu Gothic -> PHẢI bị bắt
+            p_cjk = pathlib.Path(tmpdir) / "cjk_run.docx"
+            doc_c = docx.Document()
+            dh.configure_normal_style(doc_c)
+            r_c = doc_c.add_paragraph().add_run("Run dính font CJK.")
+            rf_c = etree.SubElement(r_c._element.get_or_add_rPr(), f"{W}rFonts")
+            rf_c.set(f"{W}ascii", "Times New Roman")
+            rf_c.set(f"{W}eastAsia", "Yu Gothic")
+            doc_c.save(str(p_cjk))
+            issues_c = cd.check_docx(p_cjk, cliches=self.cliches)
+            self.assertTrue(
+                issues_c["eastAsia_and_cjk_fonts"],
+                "Run dùng w:eastAsia='Yu Gothic' phải bị Gate #1 bắt",
+            )
 
     def test_group9_citation_bijection_ieee_and_apa(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -192,6 +294,136 @@ class TestCheckDocxV2(unittest.TestCase):
             joined = " ".join(issues["caption_placement"])
             self.assertIn("Bảng/Table", joined)
             self.assertIn("Hình/Figure", joined)
+
+    def test_group10_skips_word_toc_tof_entries_and_still_catches_real_defects(self) -> None:
+        """Các dòng Danh mục Hình/Bảng (TOC/TOF) do Word cập nhật không được báo giả, nhưng lỗi thật sau TOF vẫn phải bắt."""
+        W = cd.W
+
+        def _mk_r(text: str | None = None, fld_type: str | None = None, instr: str | None = None) -> etree._Element:
+            r = etree.Element(f"{W}r")
+            rPr = etree.SubElement(r, f"{W}rPr")
+            etree.SubElement(
+                rPr,
+                f"{W}rFonts",
+                {
+                    f"{W}ascii": "Times New Roman",
+                    f"{W}hAnsi": "Times New Roman",
+                    f"{W}cs": "Times New Roman",
+                    f"{W}eastAsia": "Times New Roman",
+                },
+            )
+            if fld_type is not None:
+                etree.SubElement(r, f"{W}fldChar", {f"{W}fldCharType": fld_type})
+            if instr is not None:
+                el = etree.SubElement(r, f"{W}instrText")
+                el.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+                el.text = instr
+            if text is not None:
+                t = etree.SubElement(r, f"{W}t")
+                t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+                t.text = text
+            return r
+
+        def _append_word_updated_tof(body_el: etree._Element, label: str, items: list[tuple[str, str, str]]) -> None:
+            # Mô phỏng đúng XML trường phức hợp TOC nhiều đoạn mà Microsoft Word sinh sau Fields.Update()
+            for idx, (anchor, entry_text, page_no) in enumerate(items):
+                p_el = etree.SubElement(body_el, f"{W}p")
+                pPr = etree.SubElement(p_el, f"{W}pPr")
+                etree.SubElement(pPr, f"{W}pStyle", {f"{W}val": "TableofFigures"})
+                if idx == 0:
+                    p_el.append(_mk_r(fld_type="begin"))
+                    p_el.append(_mk_r(instr=f' TOC \\h \\z \\c "{label}" '))
+                    p_el.append(_mk_r(fld_type="separate"))
+                hyp = etree.SubElement(p_el, f"{W}hyperlink", {f"{W}anchor": anchor})
+                hyp.append(_mk_r(text=entry_text))
+                hyp.append(_mk_r(fld_type="begin"))
+                hyp.append(_mk_r(instr=f" PAGEREF {anchor} \\h "))
+                hyp.append(_mk_r(fld_type="separate"))
+                hyp.append(_mk_r(text=page_no))
+                hyp.append(_mk_r(fld_type="end"))
+            # Đoạn trống cuối cùng mang fldCharType="end" đóng trường TOC ngoài (giống XML Word thực tế)
+            p_end = etree.SubElement(body_el, f"{W}p")
+            pPr_end = etree.SubElement(p_end, f"{W}pPr")
+            etree.SubElement(pPr_end, f"{W}pStyle", {f"{W}val": "TableofFigures"})
+            p_end.append(_mk_r(fld_type="end"))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # 1. Tài liệu sạch có đầy đủ TOF/LOT tiếng Việt & tiếng Anh đã cập nhật kiểu Word -> 0 lỗi
+            p_clean = pathlib.Path(tmpdir) / "word_updated_tof_clean.docx"
+            doc = docx.Document()
+            dh.configure_normal_style(doc)
+            body_el = doc._body._body
+            dh.add_plain_paragraph(doc, "DANH MỤC HÌNH VẼ", bold=True, first_line_cm=0)
+            _append_word_updated_tof(
+                body_el,
+                "Hình",
+                [
+                    ("_Toc100001", "Hình 1.1: Sơ đồ kiến trúc mô phỏng mẫu.", "3"),
+                    ("_Toc100002", "Figure 1.2: Synthetic diagram entry.", "5"),
+                ],
+            )
+            dh.add_plain_paragraph(doc, "DANH MỤC BẢNG BIỂU", bold=True, first_line_cm=0)
+            _append_word_updated_tof(
+                body_el,
+                "Bảng",
+                [
+                    ("_Toc100003", "Bảng 1.1: Số liệu đo mẫu thực nghiệm.", "6"),
+                    ("_Toc100004", "Table 1.2: Synthetic comparison metrics.", "8"),
+                ],
+            )
+            # Bổ sung một dòng mục lục chỉ có style TableofFigures không có fldChar (không được báo static_captions)
+            p_style_only = etree.SubElement(body_el, f"{W}p")
+            pPr_so = etree.SubElement(p_style_only, f"{W}pPr")
+            etree.SubElement(pPr_so, f"{W}pStyle", {f"{W}val": "TableofFigures"})
+            p_style_only.append(_mk_r(text="Bảng 1.3: Dòng chỉ mục kiểu TableofFigures không kèm trường.\t9"))
+
+            # Đoạn chỉ mục có _Toc hyperlink nhưng style Normal (kiểm chứng nhận diện theo anchor _Toc)
+            p_hyp_only = etree.SubElement(body_el, f"{W}p")
+            hyp_only = etree.SubElement(p_hyp_only, f"{W}hyperlink", {f"{W}anchor": "_Toc100009"})
+            hyp_only.append(_mk_r(text="Hình 1.3: Dòng chỉ mục liên kết _Toc.\t10"))
+
+            dh.add_heading_numbered(doc, "CHƯƠNG 1. LỜI GIẢI", level=1)
+            dh.add_plain_paragraph(doc, "Bảng tổng hợp dưới đây đặt chú thích đúng chuẩn ngay trước bảng.")
+            dh.add_table_from_rows(
+                doc,
+                headers=["Thông số", "Giá trị"],
+                rows=[["Mẫu A", "1.25"]],
+                caption_text="Số liệu đo mẫu thực nghiệm.",
+                caption_label="Bảng",
+                chapter_numbered=False,
+            )
+            _save_clean_doc(doc, p_clean)
+
+            clean_issues = cd.check_docx(p_clean, cliches=self.cliches)
+            self.assertEqual(clean_issues["static_captions"], [], f"Không được báo giả static_captions: {clean_issues}")
+            self.assertEqual(clean_issues["caption_placement"], [], f"Không được báo giả caption_placement: {clean_issues}")
+            self.assertEqual(sum(len(v) for v in clean_issues.values()), 0, f"Tài liệu sạch phải đạt 0 lỗi: {clean_issues}")
+
+            # 2. Sau khi trường TOC/TOF đóng xong, lỗi thật trong thân bài vẫn phải bị bắt đầy đủ!
+            p_broken = pathlib.Path(tmpdir) / "word_updated_tof_with_real_error.docx"
+            doc2 = docx.Document()
+            dh.configure_normal_style(doc2)
+            _append_word_updated_tof(
+                doc2._body._body,
+                "Bảng",
+                [("_Toc200001", "Bảng 1.1: Mục lục bảng hợp lệ.", "2")],
+            )
+            dh.add_heading_numbered(doc2, "CHƯƠNG 1. KẾT QUẢ", level=1)
+            dh.add_table_from_rows(
+                doc2,
+                headers=["Cột 1", "Cột 2"],
+                rows=[["A", "B"]],
+                caption_text=None,
+            )
+            # Lỗi thật #1: Caption Bảng đặt sai xuống sau bảng và thiếu keep_with_next
+            dh.add_caption(doc2, "Bảng", "Chú thích đặt sai phía dưới bảng sau khối TOF.", keep_with_next=False)
+            # Lỗi thật #2: Caption gõ tĩnh không có trường SEQ sau khối TOF
+            dh.add_plain_paragraph(doc2, "Hình 1.2: Chú thích hình gõ tĩnh không có ảnh đứng trước.")
+            _save_clean_doc(doc2, p_broken)
+
+            broken_issues = cd.check_docx(p_broken, cliches=self.cliches)
+            self.assertEqual(len(broken_issues["static_captions"]), 1)
+            self.assertGreaterEqual(len(broken_issues["caption_placement"]), 3)
 
     def test_group11_typography_orphans_and_raw_operators(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -535,11 +767,25 @@ class TestDocsPackagingAndExportCli(unittest.TestCase):
     def test_all_relative_links_in_skill_and_readme_exist(self) -> None:
         md_link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
         version_tag_re = re.compile(r"\bv\d+\.\d+(?:\.\d+)?\b", re.IGNORECASE)
-        for doc_path in (SKILL_DIR / "SKILL.md", PLUGIN_ROOT / "README.md"):
+        docs_to_verify = (
+            SKILL_DIR / "SKILL.md",
+            PLUGIN_ROOT / "README.md",
+            PLUGIN_ROOT / "rules" / "academic-docx.md",
+            PLUGIN_ROOT / "skills" / "academic-review" / "SKILL.md",
+            PLUGIN_ROOT / "skills" / "academic-review" / "references" / "review_protocols.md",
+            PLUGIN_ROOT / "skills" / "academic-integrity" / "SKILL.md",
+            SKILL_DIR / "references" / "vietnamese_humanizer_guide.md",
+        )
+        for doc_path in docs_to_verify:
+            self.assertTrue(doc_path.is_file(), f"Thiếu tệp tài liệu cốt lõi: {doc_path}")
             text = doc_path.read_text(encoding="utf-8")
             self.assertIsNone(
                 version_tag_re.search(text),
                 f"{doc_path.name} không được chứa nhãn phiên bản thừa",
+            )
+            self.assertIsNone(
+                LOCAL_PATH_RE.search(text),
+                f"{doc_path.name} không được chứa đường dẫn máy cục bộ",
             )
             for tok in FORBIDDEN_UNI_TOKENS:
                 self.assertNotIn(tok.lower(), text.lower(), f"{doc_path.name} chứa chuỗi bị cấm: {tok}")

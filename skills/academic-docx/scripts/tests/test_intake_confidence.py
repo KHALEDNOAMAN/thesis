@@ -763,6 +763,205 @@ class TestHardeningRealDocuments(unittest.TestCase):
             self.assertEqual(report["formatting_specs"]["font_size_pt"]["value"], 13.0)
             self.assertEqual(report["rubric_audit"]["computed_sum"], 10.0)
 
+    def test_pdf_repeated_small_header_logo_and_rounded_box_not_flagged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pdf_path = pathlib.Path(tmpdir) / "header_logo_and_diagrams.pdf"
+            pdf = fitz.open()
+            try:
+                # Tạo ảnh PNG tổng hợp làm logo nhỏ (góc header) và ảnh sơ đồ nội dung lớn
+                pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 50), 0)
+                pix.set_rect(pix.irect, (60, 100, 160))
+                png_bytes = pix.tobytes("png")
+
+                # Trang 1: trang bìa ít chữ có biểu trưng nhỏ (~1.4%) và hộp tiêu đề bo góc
+                p1 = pdf.new_page(width=595, height=842)
+                p1.insert_text((180, 200), "FINAL REPORT\nLINEAR ALGEBRA FOR IT\nAcademic Year 2026", fontsize=13)
+                p1.insert_image(fitz.Rect(240, 260, 340, 320), stream=png_bytes)  # ~1.2% diện tích trang
+                sh1 = p1.new_shape()
+                # Khung bo góc 4 cạnh thẳng + 4 cung bo nhỏ
+                sh1.draw_line((80, 420), (500, 420))
+                sh1.draw_bezier((500, 420), (506, 420), (510, 424), (510, 430))
+                sh1.draw_line((510, 430), (510, 470))
+                sh1.draw_bezier((510, 470), (510, 476), (506, 480), (500, 480))
+                sh1.draw_line((500, 480), (80, 480))
+                sh1.draw_bezier((80, 480), (74, 480), (70, 476), (70, 470))
+                sh1.draw_line((70, 470), (70, 430))
+                sh1.draw_bezier((70, 430), (70, 424), (74, 420), (80, 420))
+                sh1.finish(color=(0, 0, 0), width=1.0)
+                sh1.commit()
+
+                # Các trang 2..5 đều có logo lặp góc header (0.6% diện tích) + đường kẻ đầu/chân trang
+                for pno in range(2, 6):
+                    pg = pdf.new_page(width=595, height=842)
+                    pg.insert_image(fitz.Rect(45, 45, 105, 78), stream=png_bytes)
+                    hdr = pg.new_shape()
+                    hdr.draw_line((45, 85), (550, 85))
+                    hdr.draw_line((45, 780), (550, 780))
+                    hdr.finish(color=(0, 0, 0), width=0.8)
+                    hdr.commit()
+
+                    if pno == 2:
+                        pg.insert_text(
+                            (50, 130),
+                            "Linear algebra assignment covering Gaussian elimination, determinant, eigenvalues, "
+                            "eigenvectors, Gram-Schmidt orthonormal basis, and transition matrix verification.\n"
+                            "Students must show every elementary row operation and cite background theorems clearly.",
+                            fontsize=11,
+                        )
+                        # Thêm hộp bo góc tcolorbox trong thân trang 2 (không được gắn cờ là hình vẽ)
+                        box = pg.new_shape()
+                        box.draw_line((50, 240), (530, 240))
+                        box.draw_bezier((530, 240), (536, 240), (540, 244), (540, 250))
+                        box.draw_line((540, 250), (540, 440))
+                        box.draw_bezier((540, 440), (540, 446), (536, 450), (530, 450))
+                        box.draw_line((530, 450), (50, 450))
+                        box.draw_bezier((50, 450), (44, 450), (40, 446), (40, 440))
+                        box.draw_line((40, 440), (40, 250))
+                        box.draw_bezier((40, 250), (40, 244), (44, 240), (50, 240))
+                        box.finish(color=(0, 0, 0), width=1.0)
+                        box.commit()
+                    elif pno == 3:
+                        pg.insert_text((50, 130), "Exercise 3. Traffic network diagram with one-way streets.", fontsize=11)
+                        # Ảnh nội dung thật (~18% diện tích trang)
+                        pg.insert_image(fitz.Rect(100, 180, 460, 430), stream=png_bytes)
+                    elif pno == 4:
+                        pg.insert_text(
+                            (50, 130),
+                            "Exercise 4. Prove linear independence of three vectors and verify basis dimension.\n"
+                            "Table of experimental observations for least-squares linear and quadratic models.",
+                            fontsize=11,
+                        )
+                        # Đường kẻ ngang bảng booktabs (chỉ có 5 đường ngang, không phải sơ đồ)
+                        bt = pg.new_shape()
+                        for y_pos in (220, 245, 270, 295, 320):
+                            bt.draw_line((60, y_pos), (500, y_pos))
+                        bt.finish(color=(0, 0, 0), width=0.6)
+                        bt.commit()
+                    elif pno == 5:
+                        pg.insert_text(
+                            (50, 130),
+                            "Exercise 10. Electrical circuit diagram with voltage sources and branch currents.",
+                            fontsize=11,
+                        )
+                        # Vẽ mạch vector phức tạp (nhiều đường chéo + đường tròn nguồn)
+                        for k in range(8):
+                            circ = pg.new_shape()
+                            circ.draw_line((100 + k * 25, 220), (120 + k * 25, 260))
+                            circ.draw_line((120 + k * 25, 260), (140 + k * 25, 220))
+                            circ.finish(color=(0, 0, 0), width=1.0)
+                            circ.commit()
+                        for cx in (160, 320):
+                            node = pg.new_shape()
+                            node.draw_circle((cx, 340), 22)
+                            node.finish(color=(0, 0, 0), width=1.2)
+                            node.commit()
+
+                pdf.save(str(pdf_path))
+            finally:
+                pdf.close()
+
+            report = ic.analyze_intake(
+                [str(pdf_path)],
+                query="linear algebra Gaussian elimination basis least-squares",
+                budget_words=200,
+            )
+            flagged_pages = [d["page"] for d in report["diagram_pages_requiring_vision"]]
+            self.assertEqual(flagged_pages, [3, 5])
+            for d in report["diagram_pages_requiring_vision"]:
+                self.assertLess(d["text_confidence"], 0.45)
+
+            # Bằng chứng MMR phải khác rỗng và chỉ chọn từ các trang chữ sạch (không chọn trang 3, 5)
+            self.assertGreater(len(report["selected_evidence"]), 0)
+            selected_pages = {c["page"] for c in report["selected_evidence"]}
+            self.assertTrue(selected_pages.isdisjoint({3, 5}))
+
+    def test_borderless_booktabs_pdf_rubric_no_double_counting(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = pathlib.Path(tmpdir)
+            rubric_pdf = base / "booktabs_rubric.pdf"
+            pdf = fitz.open()
+            try:
+                p1 = pdf.new_page(width=595, height=842)
+                p1.insert_text(
+                    (50, 72),
+                    "GRADING RUBRIC - LINEAR ALGEBRA\n"
+                    "This rubric describes how Chapter 1: Solutions (9.0 points) of your report will be graded.\n"
+                    "Exercise\n1\n2\n3\nTotal\nPoints\n2.5\n3.0\n3.5\n9.0\n",
+                    fontsize=11,
+                )
+                p2 = pdf.new_page(width=595, height=842)
+                p2.insert_text(
+                    (50, 72),
+                    "Exercise 1\n(2.5 points)\n"
+                    "Criterion\nRequirement\nPoints\n"
+                    "Determinant\nCompute det(A) by cofactor expansion\n1.0\n"
+                    "Conclusion\nState condition for invertibility\n1.5\n\n"
+                    "Exercise 2\n(3.0 points)\n"
+                    "Criterion\nRequirement\nPoints\n"
+                    "Row reduction\nExplicit Gaussian elimination steps\n1.5\n"
+                    "Solution set\nCompare ranks and state free variables\n1.5\n\n"
+                    "Exercise 3\n(3.5 points)\n"
+                    "Criterion\nRequirement\nPoints\n"
+                    "Gram-Schmidt\nCompute inner products explicitly\n1.75\n"
+                    "Orthonormal basis\nNormalize vectors accurately\n1.75\n",
+                    fontsize=10,
+                )
+                pdf.save(str(rubric_pdf))
+            finally:
+                pdf.close()
+
+            report = ic.analyze_intake([str(rubric_pdf)])
+            ra = report["rubric_audit"]
+            self.assertEqual(ra["status"], "MATCH")
+            self.assertTrue(ra["consistent"])
+            self.assertTrue(ra["checksum_match"])
+            self.assertEqual(len(ra["items"]), 3)
+            # Đảm bảo tuyệt đối không cộng đúp bài cha (9.0) + tiêu chí con (9.0) thành 18.0
+            self.assertEqual(ra["computed_total"], 9.0)
+            self.assertEqual(ra["computed_sum"], 9.0)
+            self.assertEqual(ra["declared_total"], 9.0)
+            self.assertEqual(ra["delta"], 0.0)
+            self.assertEqual(ra["discrepancy"], 0.0)
+            self.assertEqual(ra["tier"], ic.TIER_AUTO_ACCEPT)
+
+            # Kiểm tra thêm fallback cho rubric booktabs phẳng chỉ gồm dòng tiêu chí (không có Exercise cha)
+            flat_pdf = base / "flat_booktabs_rubric.pdf"
+            fpdf = fitz.open()
+            try:
+                fp = fpdf.new_page(width=595, height=842)
+                fp.insert_text(
+                    (50, 72),
+                    "Total score: 5.0 points\n"
+                    "Criterion\nRequirement\nPoints\n"
+                    "Problem formulation\nWrite equations cleanly\n2.0\n"
+                    "Verification\nCheck numerical solution\n3.0\n",
+                    fontsize=11,
+                )
+                fpdf.save(str(flat_pdf))
+            finally:
+                fpdf.close()
+
+            flat_ra = ic.analyze_intake([str(flat_pdf)])["rubric_audit"]
+            self.assertEqual(flat_ra["status"], "MATCH")
+            self.assertEqual(flat_ra["computed_total"], 5.0)
+            self.assertEqual(flat_ra["declared_total"], 5.0)
+
+    def test_multi_pattern_filename_rule_extraction(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prompt_txt = pathlib.Path(tmpdir) / "submission_rules.txt"
+            prompt_txt.write_text(
+                "LINEAR ALGEBRA FINAL REPORT\n"
+                "Submission guideline:\n"
+                "- Filenames of the report files must be the Student IDs, for ex.,\n"
+                "  * A group of one student with ID SV000001 will submit a report file named SV000001.pdf\n"
+                "  * A group of two students will submit a report file named SV000001_SV000002.pdf\n",
+                encoding="utf-8",
+            )
+            report = ic.analyze_intake([str(prompt_txt)])
+            fn_spec = report["formatting_specs"]["filename_rule"]
+            self.assertEqual(fn_spec["value"], "SV000001.pdf | SV000001_SV000002.pdf")
+            self.assertEqual(fn_spec["tier"], ic.TIER_AUTO_ACCEPT)
+
 
 if __name__ == "__main__":
     unittest.main()
