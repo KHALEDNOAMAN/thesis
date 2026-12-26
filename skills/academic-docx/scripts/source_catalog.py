@@ -434,6 +434,19 @@ def _fetch_json_url(url: str, timeout: float = 5.0) -> dict[str, Any]:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
+def _extract_api_surname(display_name: str) -> str:
+    """Trích họ tác giả từ cả định dạng 'Anton, H.' lẫn 'Howard Anton' của OpenAlex / Open Library."""
+    raw = display_name.strip()
+    if not raw:
+        return ""
+    if "," in raw:
+        return _strip_accents(raw.split(",", 1)[0].strip().lower())
+    parts = [p.strip(".,") for p in raw.split() if p.strip(".,")]
+    while len(parts) > 1 and parts[-1].lower() in ("jr", "sr", "ii", "iii", "iv", "phd", "md"):
+        parts.pop()
+    return _strip_accents(parts[-1].lower()) if parts else ""
+
+
 def _title_token_similarity(title_a: str, title_b: str) -> float:
     ta = _tokenize_simple(title_a)
     tb = _tokenize_simple(title_b)
@@ -519,6 +532,9 @@ def verify_reference_online(entry: dict[str, Any], timeout: float = 5.0) -> dict
             candidates = list(oa_resp.get("results") or [])
 
         best_sim = result["title_similarity"]
+        entry_year = str(entry.get("year") or "").strip()
+        entry_edition = str(entry.get("edition") or "").strip()
+        has_et_al_oa = any("et al" in a.lower() or "cộng sự" in a.lower() for a in authors)
         for cand in candidates:
             if not isinstance(cand, dict):
                 continue
@@ -530,8 +546,10 @@ def verify_reference_online(entry: dict[str, Any], timeout: float = 5.0) -> dict
                 if isinstance(a, dict)
             ]
             cand_author_tokens = _tokenize_simple(" ".join(cand_authors_raw))
+            cand_surnames = {_extract_api_surname(a) for a in cand_authors_raw if _extract_api_surname(a)}
             author_ok = (not expected_surnames) or any(s in cand_author_tokens for s in expected_surnames)
             retracted = bool(cand.get("is_retracted", False))
+            cand_year = str(cand.get("publication_year") or "").strip()
 
             if sim >= best_sim:
                 best_sim = sim
@@ -544,17 +562,119 @@ def verify_reference_online(entry: dict[str, Any], timeout: float = 5.0) -> dict
                 result["warnings"].append("OpenAlex ghi nhận tài liệu đã bị thu hồi (is_retracted=True).")
                 return result
             if sim >= 0.70 and author_ok:
+                # Nếu là sách giáo khoa có ghi rõ ấn bản/năm mà OpenAlex chỉ khớp bản năm khác, đối chiếu tiếp Open Library
+                if not doi and entry_edition and entry_year and cand_year and cand_year != entry_year:
+                    continue
                 result["status"] = "verified"
+                if expected_surnames and not has_et_al_oa and expected_surnames < cand_surnames:
+                    missing_co = sorted(cand_surnames - expected_surnames)
+                    result["missing_coauthors"] = missing_co
+                    result["warnings"].append(
+                        f"OpenAlex ghi nhận tài liệu có thêm đồng tác giả chưa liệt kê: {missing_co}."
+                    )
                 return result
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         network_errors.append(f"OpenAlex: {exc}")
 
+    # 3. Fallback tra cứu sách giáo khoa / ISBN qua Open Library API (phát hiện cả đồng tác giả bị thiếu)
+    isbn_clean = re.sub(r"[^0-9Xx]", "", str(entry.get("isbn") or ""))
+    if result["status"] == "unverified" and (isbn_clean or title):
+        try:
+            if isbn_clean:
+                ol_url = f"https://openlibrary.org/search.json?isbn={urllib.parse.quote(isbn_clean, safe='')}&limit=3"
+            else:
+                first_surname = next(iter(expected_surnames), "")
+                q_parts = f"{title} {first_surname}".strip()
+                ol_url = f"https://openlibrary.org/search.json?q={urllib.parse.quote(q_parts)}&limit=3"
+            ol_resp = _fetch_json_url(ol_url, timeout=timeout)
+            ol_docs = list((ol_resp or {}).get("docs") or [])
+            best_ol_sim = result["title_similarity"]
+            has_et_al = any("et al" in a.lower() or "cộng sự" in a.lower() for a in authors)
+            for doc_item in ol_docs:
+                if not isinstance(doc_item, dict):
+                    continue
+                ol_title = str(doc_item.get("title") or "")
+                ol_sub = str(doc_item.get("subtitle") or "")
+                full_ol_title = f"{ol_title}: {ol_sub}" if ol_sub and ol_sub.lower() not in ol_title.lower() else ol_title
+                sim = max(
+                    _title_token_similarity(title, full_ol_title),
+                    _title_token_similarity(title, ol_title),
+                ) if title else 1.0
+                ol_authors = [str(a).strip() for a in (doc_item.get("author_name") or []) if str(a).strip()]
+                ol_surnames = {_extract_api_surname(a) for a in ol_authors if _extract_api_surname(a)}
+                author_ok = (not expected_surnames) or bool(expected_surnames & ol_surnames)
+
+                if sim >= best_ol_sim:
+                    best_ol_sim = sim
+                    result["title_similarity"] = round(sim, 3)
+                    result["author_surname_matched"] = author_ok
+                    result["matched_provider"] = "openlibrary"
+                if sim >= 0.70 and author_ok:
+                    result["status"] = "verified"
+                    if expected_surnames and not has_et_al and expected_surnames < ol_surnames:
+                        missing_co = sorted(ol_surnames - expected_surnames)
+                        result["missing_coauthors"] = missing_co
+                        result["warnings"].append(
+                            f"Open Library ghi nhận ấn bản có thêm đồng tác giả chưa liệt kê: {missing_co} (đầy đủ: {ol_authors})."
+                        )
+                    return result
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            network_errors.append(f"OpenLibrary: {exc}")
+
     if network_errors and result["matched_provider"] is None:
         result["status"] = "offline_unavailable"
-        result["warnings"].append("Không thể kết nối Crossref/OpenAlex; giữ nguyên kiểm định ngoại tuyến.")
+        result["warnings"].append("Không thể kết nối Crossref/OpenAlex/OpenLibrary; giữ nguyên kiểm định ngoại tuyến.")
     elif result["status"] == "unverified":
-        result["warnings"].append("Chưa xác minh khớp chặt trên Crossref/OpenAlex (thường gặp với giáo trình in/tài liệu tiếng Việt).")
+        result["warnings"].append("Chưa xác minh khớp chặt trên Crossref/OpenAlex/OpenLibrary (thường gặp với giáo trình nội bộ/tiếng Việt).")
     return result
+
+
+def parse_raw_reference_string(raw_citation: str) -> dict[str, Any]:
+    """Tách chuỗi tài liệu tham khảo thô APA 7 / IEEE thành bản ghi {title, authors, year, doi, isbn} để kiểm chứng trực tuyến."""
+    s = raw_citation.strip()
+    s = re.sub(r"^\[\d+\]\s*", "", s)
+    doi_m = re.search(r"10\.\d{4,9}/[-._;()/:A-Za-z0-9]+", s)
+    isbn_m = re.search(r"ISBN(?:-1[03])?[:\s]*([0-9Xx\-]{10,17})", s, re.IGNORECASE)
+    yr_m = re.search(r"\(((?:19|20)\d{2})[a-z]?\)", s)
+
+    authors_part = ""
+    title_part = s
+    year_val = ""
+    edition_val = ""
+    ed_m = re.search(r"\((\d+(?:st|nd|rd|th))\s+ed\.\)", s, re.IGNORECASE)
+    if ed_m:
+        edition_val = ed_m.group(1).lower()
+    if yr_m:
+        year_val = yr_m.group(1)
+        # Chỉ cắt dấu phẩy thừa ở cuối chuỗi tác giả, giữ nguyên dấu chấm viết tắt tên (ví dụ 'Rorres, C.')
+        authors_part = s[: yr_m.start()].strip().rstrip(",")
+        rest = s[yr_m.end() :].lstrip(". ").strip()
+        rest_no_ed = re.sub(r"\s*\(\d+(?:st|nd|rd|th)\s+ed\.\)", "", rest, flags=re.IGNORECASE)
+        title_part = rest_no_ed.split(". ")[0].strip(" .*")
+    else:
+        parts = [p.strip() for p in s.split(",") if p.strip()]
+        if len(parts) >= 2:
+            authors_part = parts[0]
+            title_part = parts[1].strip(" .*\"“”")
+
+    raw_authors: list[str] = []
+    if authors_part:
+        cleaned_auth = authors_part.replace(" & ", "; ").replace(" and ", "; ")
+        apa_pairs = re.findall(r"([A-ZÀ-Ỹ][A-Za-zÀ-ỹ\-']+,\s*(?:[A-Z]\.\s*)+)", authors_part)
+        if apa_pairs:
+            raw_authors = [p.strip().rstrip(",") for p in apa_pairs]
+        else:
+            raw_authors = [chunk.strip() for chunk in cleaned_auth.split(";") if chunk.strip()]
+
+    return {
+        "id": "raw_citation",
+        "title": title_part,
+        "authors": raw_authors,
+        "year": year_val,
+        "edition": edition_val,
+        "doi": doi_m.group(0).rstrip(".") if doi_m else "",
+        "isbn": isbn_m.group(1) if isbn_m else "",
+    }
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -568,7 +688,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--style", choices=["apa7", "ieee"], default="apa7", help="Chuẩn hiển thị trích dẫn (apa7 hoặc ieee).")
     parser.add_argument("--limit", type=int, default=5, help="Số lượng kết quả tối đa cần trả về.")
     parser.add_argument("--verify-all", action="store_true", help="Kiểm định toàn bộ bản ghi và mã ISBN/DOI trong kho nguồn.")
-    parser.add_argument("--verify-online", action="store_true", help="Gọi bổ sung Crossref/OpenAlex kiểm tra sự tồn tại và cờ thu hồi (retraction).")
+    parser.add_argument("--verify-online", action="store_true", help="Gọi bổ sung Crossref/OpenAlex/OpenLibrary kiểm tra sự tồn tại, đồng tác giả và cờ thu hồi.")
+    parser.add_argument("--check-citation", default=None, help="Kiểm chứng trực tuyến một dòng trích dẫn APA/IEEE thô bất kỳ (ngoài kho quick_sources.toml).")
     return parser.parse_args(argv)
 
 
@@ -576,6 +697,12 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     args = parse_args(argv)
+
+    if args.check_citation:
+        parsed_entry = parse_raw_reference_string(args.check_citation)
+        ov = verify_reference_online(parsed_entry)
+        print(json.dumps({"parsed": parsed_entry, "online_verification": ov}, ensure_ascii=False, indent=2))
+        return 0 if ov["status"] != "retracted" else 2
 
     if args.verify_all:
         ok, report = verify_catalog(path=args.catalog)
@@ -627,6 +754,7 @@ __all__ = [
     "format_citation",
     "format_intext",
     "load_catalog",
+    "parse_raw_reference_string",
     "search_sources",
     "validate_isbn",
     "verify_catalog",

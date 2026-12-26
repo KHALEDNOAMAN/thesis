@@ -123,15 +123,28 @@ def audit_pdf(
         doc.close()
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Kiểm tra metadata, font, lỗi field và xuất ảnh PNG từng trang PDF."
     )
-    parser.add_argument("pdfs", nargs="+", help="Một hoặc nhiều đường dẫn tệp PDF cần kiểm tra.")
+    parser.add_argument("pdfs", nargs="*", help="Một hoặc nhiều đường dẫn tệp PDF cần kiểm tra.")
+    parser.add_argument(
+        "--pdf",
+        "--target",
+        dest="pdf_opt",
+        action="append",
+        default=[],
+        help="Alias tùy chọn cho đường dẫn tệp PDF cần kiểm tra.",
+    )
     parser.add_argument(
         "--out",
         default=None,
         help="Thư mục lưu ảnh PNG đầu ra (mặc định: <thư mục chứa PDF>/_audit_<tên file>).",
+    )
+    parser.add_argument(
+        "--json-out",
+        default=None,
+        help="Đường dẫn tệp .json lưu báo cáo kiểm định PDF có cấu trúc (tùy chọn).",
     )
     parser.add_argument(
         "--bad-tokens",
@@ -145,13 +158,18 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Trả về mã lỗi khác 0 nếu phát hiện BAD TOKENS hoặc CJK FALLBACK FONTS.",
     )
-    return parser.parse_args()
+    args = parser.parse_args(argv)
+    combined = list(args.pdfs or []) + list(args.pdf_opt or [])
+    if not combined:
+        parser.error("Vui lòng truyền ít nhất một tệp PDF (đối số vị trí hoặc --pdf / --target).")
+    args.pdfs = combined
+    return args
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    args = parse_args()
+    args = parse_args(argv)
 
     bad_tokens = list(DEFAULT_BAD_TOKENS)
     for extra in args.bad_tokens:
@@ -160,6 +178,7 @@ def main() -> None:
 
     any_issue = False
     multi = len(args.pdfs) > 1
+    json_reports: list[dict[str, Any]] = []
     for raw_pdf in args.pdfs:
         pdf_path = pathlib.Path(raw_pdf).resolve()
         if args.out:
@@ -168,9 +187,29 @@ def main() -> None:
         else:
             out_dir = pdf_path.parent / f"_audit_{pdf_path.stem}"
 
+        preflight = verify_pdf_read_integrity(pdf_path)
         token_hits, cjk_hits = audit_pdf(pdf_path, out_dir, bad_tokens=bad_tokens, dpi=args.dpi)
+        has_err = bool(token_hits or cjk_hits or preflight.get("verdict") != "PASS")
         if token_hits or cjk_hits:
             any_issue = True
+        json_reports.append(
+            {
+                "file": str(pdf_path),
+                "file_name": pdf_path.name,
+                "out_dir": str(out_dir),
+                "read_integrity": preflight,
+                "bad_token_hits": [{"page": pg, "token": tk} for pg, tk in token_hits],
+                "cjk_font_hits": [{"page": pg, "font": fn} for pg, fn in cjk_hits],
+                "passed": not has_err,
+            }
+        )
+
+    if args.json_out:
+        import json as _json
+        jp = pathlib.Path(args.json_out).resolve()
+        jp.parent.mkdir(parents=True, exist_ok=True)
+        payload = json_reports[0] if len(json_reports) == 1 else {"files": json_reports}
+        jp.write_text(_json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     if args.strict and any_issue:
         sys.exit(1)

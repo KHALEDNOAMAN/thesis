@@ -25,13 +25,13 @@ Skill này giúp kiểm tra chặt chẽ một báo cáo, tiểu luận, khóa l
 
 Luôn thu thập sự thật khách quan bằng công cụ trước để tránh phản biện đoán mò hoặc báo lỗi giả:
 
-1. **Nếu có tệp `.docx`**: chạy bộ kiểm định 15 cổng (font, dấu gạch ngang, sáo ngữ, Caption động, song ánh trích dẫn, kỷ luật viết tắt, bậc khẳng định, vệ sinh OMML/ảnh):
+1. **Nếu có tệp `.docx`**: chạy bộ kiểm định 15 cổng (font, dấu gạch ngang, sáo ngữ, Caption/Mục lục động, song ánh trích dẫn hai chiều, kỷ luật viết tắt, bậc khẳng định, vệ sinh OMML/mũi tên ERO gộp/ảnh):
    ```powershell
-   python ..\academic-docx\scripts\check_docx.py "<bai_lam.docx>" --genre "<genre_id>"
+   python ..\academic-docx\scripts\check_docx.py --docx "<bai_lam.docx>" --genre "<genre_id>" --json-out "<check_docx.json>"
    ```
-2. **Nếu có tệp `.pdf`**: kiểm tra toàn vẹn 3 tín hiệu trang, font/metadata và xuất PNG từng trang để soi trực quan:
+2. **Nếu có tệp `.pdf` (hoặc xuất PDF nguyên trạng không chạm tệp `.docx` gốc qua `export_pdf.py --docx "<bai_lam.docx>" --pdf "<tam.pdf>" --as-is`)**: kiểm tra toàn vẹn 3 tín hiệu trang, font/metadata và xuất PNG từng trang để soi trực quan:
    ```powershell
-   python ..\academic-docx\scripts\audit_pdfs.py "<bai_lam.pdf>" --out "<thu_muc_png>"
+   python ..\academic-docx\scripts\audit_pdfs.py --pdf "<bai_lam.pdf>" --out "<thu_muc_png>" --json-out "<audit_pdf.json>"
    ```
 3. **Nếu có đề bài / rubric**: chạy [../academic-docx/scripts/intake_confidence.py](../academic-docx/scripts/intake_confidence.py) để đối chiếu đủ đầu mục điểm và trang hình vẽ.
 4. **Kiểm tra văn phong AI, văn dịch & pháp y tệp**:

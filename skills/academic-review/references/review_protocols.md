@@ -57,3 +57,11 @@ Với mỗi ảnh PNG biểu đồ/sơ đồ xuất từ `audit_pdfs.py`, kiểm
 4. **Cắt xén & biên lề**: không bị mất dấu ngoặc, mất mũi tên hay tràn lề trang.
 5. **Caption & tham chiếu**: Hình có chú thích ngay phía dưới và được nhắc tới trong đoạn văn trước đó.
 6. **Khả năng phân biệt khi in trắng đen**: các đường vẽ khác nhau nên phân biệt bằng cả màu sắc lẫn nét vẽ/ký hiệu điểm (`marker`).
+
+---
+
+## 5. Quy tắc Chuẩn Ký hiệu Biến đổi Sơ cấp theo Dòng (Khử Gauss / Gauss-Jordan)
+
+Khi thẩm định bài giải Đại số tuyến tính hoặc STEM có trình bày chuỗi biến đổi ma trận $M \xrightarrow{\text{ERO}} M'$:
+- **Mỗi mũi tên đơn chỉ tham chiếu các dòng của ma trận đứng ngay bên trái mũi tên ($M$)**: chỉ được xếp chồng nhiều phép biến đổi lên cùng một mũi tên khi chúng **độc lập dữ liệu** (không gán đè cùng một dòng $R_i$ hai lần — *WAW hazard*, và không dùng một dòng vừa bị sửa đổi làm dòng khử ở phép kế tiếp ngay trên cùng mũi tên đó — *RAW hazard*, ví dụ `R₁ ← −R₁; R₂ ← R₂ − 2R₁`).
+- Mọi tổ hợp tuần tự nhiều vòng khử phải tách ra các mũi tên riêng kèm ma trận trung gian để người chấm kiểm chứng trực tiếp từng bước mà không hiểu nhầm thành lỗi ngược dấu.

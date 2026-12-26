@@ -447,12 +447,22 @@ def inspect_docx(path, out_path):
         f.write('\n'.join(lines))
     print(f'Wrote {len(lines)} lines to {out_path}')
 
-if __name__ == '__main__':
+def parse_args(argv=None):
     import argparse
     parser = argparse.ArgumentParser(description='Soi cấu trúc XML, lề, font, style và bảng của tệp .docx mẫu.')
-    parser.add_argument('docx_path', help='Đường dẫn tệp .docx cần phân tích.')
+    parser.add_argument('docx_path', nargs='?', default=None, help='Đường dẫn tệp .docx cần phân tích.')
+    parser.add_argument('--docx', '--target', dest='docx_opt', default=None, help='Alias tùy chọn cho đường dẫn tệp .docx cần phân tích.')
     parser.add_argument('--out', default=None, help='Đường dẫn tệp .txt lưu báo cáo (mặc định: <tên>_inspect.txt cùng thư mục).')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    chosen = args.docx_path or args.docx_opt
+    if not chosen:
+        parser.error('Vui lòng truyền đường dẫn tệp .docx (đối số vị trí hoặc --docx / --target).')
+    args.docx_path = chosen
+    return args
+
+
+if __name__ == '__main__':
+    args = parse_args()
     in_path = os.path.abspath(args.docx_path)
     out_txt = args.out or f"{os.path.splitext(in_path)[0]}_inspect.txt"
     inspect_docx(in_path, out_txt)

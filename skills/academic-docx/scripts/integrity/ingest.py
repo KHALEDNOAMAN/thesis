@@ -889,16 +889,52 @@ def _parse_docx_file(file_path: Path) -> dict[str, Any]:
                     raw_lines.append(full_text)
 
                 elif ltag == "tbl":
+                    rows = child.findall(f"{W}tr")
+                    tcs_row0 = rows[0].findall(f"{W}tc") if rows else []
+                    is_single_cell = len(rows) == 1 and len(tcs_row0) == 1
+                    tbl_is_callout = False
+                    if is_single_cell:
+                        # Bảng 1x1 không phải khung code monospace nhưng có nền tô màu hoặc viền trái nổi bật là hộp Callout
+                        first_rf = child.find(f".//{W}rPr/{W}rFonts")
+                        first_font = ((first_rf.get(f"{W}ascii") or "").lower() if first_rf is not None else "")
+                        is_mono = any(mf in first_font for mf in ("consolas", "courier", "jetbrains", "fira code"))
+                        if not is_mono:
+                            for shd in child.findall(f".//{W}shd"):
+                                fill_val = (shd.get(f"{W}fill") or "").upper()
+                                if fill_val not in ("", "AUTO", "FFFFFF"):
+                                    tbl_is_callout = True
+                                    break
+                            if not tbl_is_callout:
+                                left_bdrs = [
+                                    b for b in child.findall(f".//{W}left")
+                                    if (b.get(f"{W}val") or "none").lower() not in ("none", "nil", "")
+                                ]
+                                right_bdrs = [
+                                    b for b in child.findall(f".//{W}right")
+                                    if (b.get(f"{W}val") or "none").lower() not in ("none", "nil", "")
+                                ]
+                                if left_bdrs and not right_bdrs:
+                                    tbl_is_callout = True
+
                     tbl_texts: list[str] = []
                     for p_el in child.findall(f".//{W}p"):
-                        ft, _, om_cnt, ev_hits, _ = _extract_docx_paragraph(p_el)
+                        ft, _, om_cnt, ev_hits, p_callout = _extract_docx_paragraph(p_el)
                         omml_total += om_cnt
                         evasion_alerts.extend(ev_hits)
+                        if p_callout and is_single_cell:
+                            tbl_is_callout = True
                         if ft:
                             tbl_texts.append(ft)
                     joined = " | ".join(tbl_texts)
                     if joined:
-                        blocks.append({"kind": "TBL", "text": joined, "prose_text": ""})
+                        blocks.append(
+                            {
+                                "kind": "TBL",
+                                "text": joined,
+                                "prose_text": "",
+                                "is_callout": tbl_is_callout,
+                            }
+                        )
                         raw_lines.append(joined)
 
     raw_text = "\n".join(raw_lines)

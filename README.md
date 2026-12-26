@@ -77,6 +77,9 @@ python skills\academic-docx\scripts\check_docx.py ".\out\bao_cao.docx" --genre d
 # 3. Xuất PDF chuẩn bằng Microsoft Word và tự đối chiếu lại với file Word
 python -u skills\academic-docx\scripts\export_pdf.py --docx ".\out\bao_cao.docx" --pdf ".\out\bao_cao.pdf" --author "Nguyễn Văn A" --title "Báo cáo phân tích dữ liệu" --verify-pdf
 
+# 3b. Xuất PDF nguyên trạng ở chế độ chỉ đọc (không sửa một byte nào trên file .docx gốc khi phản biện)
+python -u skills\academic-docx\scripts\export_pdf.py --docx ".\bai_can_soi.docx" --pdf ".\out\soi_tam.pdf" --as-is
+
 # 4. Kiểm tra đạo văn 7 tầng (có trừ mẫu đề) và quét mùi văn AI / văn dịch tiếng Việt
 python skills\academic-docx\scripts\integrity\cli.py --target ".\out\bao_cao.pdf" --compare ".\tham_khao.pdf" --whitelist ".\de_bai.pdf" --md-out ".\out\bao_cao_integrity.md"
 
@@ -99,6 +102,13 @@ python skills\academic-docx\scripts\eval_lab\server.py --host 127.0.0.1 --port 8
 - [skills/academic-review/SKILL.md](skills/academic-review/SKILL.md): Kỹ năng hội đồng phản biện 4 góc nhìn và kiểm toán 7 lỗi nghiên cứu AI (kèm [hướng dẫn phản biện](skills/academic-review/references/review_protocols.md)).
 - [skills/academic-integrity/SKILL.md](skills/academic-integrity/SKILL.md): Kỹ năng kiểm tra đạo văn 7 tầng, quét văn AI/văn dịch và làm mượt tiếng Việt (kèm [cẩm nang khử văn dịch](skills/academic-docx/references/vietnamese_humanizer_guide.md)).
 - `skills/academic-docx/scripts/`: Các công cụ Python dùng chung (`check_docx.py`, `export_pdf.py`, `audit_pdfs.py`, `omml_builder.py`, `latex_omml.py`, `geometry_plots.py`, `regression_engine.py`, `source_catalog.py`, `style_calibration.py`, `intake_confidence.py`, gói `integrity/`, gói `eval_lab/` và bộ kiểm thử `tests/`).
+
+---
+
+## Câu hỏi thường gặp (FAQ)
+
+- **Vì sao đã bật Thesis trong Plugins Manager nhưng bấm menu nổi `Plugins >` ở góc khung chat không thấy tên Thesis?**
+  Menu nhanh `Plugins >` trên thanh chat chỉ hiển thị các plugin có bảng giao diện phụ bên cạnh (*Aux-Pane UI Sidecar*). Thesis là bộ plugin kỹ năng & quy tắc (`skills` + `rules`), nên luôn tự động kích hoạt khi bạn gõ lệnh `/academic-docx`, `/academic-review`, `/academic-integrity` hoặc nhắn yêu cầu làm báo cáo bằng tiếng Việt tự nhiên.
 
 ---
 

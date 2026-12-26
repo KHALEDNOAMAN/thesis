@@ -906,6 +906,97 @@ def _doc_has_toc_field(doc_root) -> bool:
     return False
 
 
+def _doc_has_tof_field(doc_root) -> bool:
+    """Kiểm tra tài liệu có trường Danh mục Hình/Bảng động (TOC kèm cờ \\c)."""
+    for instr_el in doc_root.findall(f".//{W}instrText"):
+        instr = (instr_el.text or "").strip()
+        if re.search(r"\bTOC\b", instr, re.IGNORECASE) and r"\c" in instr.lower():
+            return True
+    for fld in doc_root.findall(f".//{W}fldSimple"):
+        instr = (fld.get(f"{W}instr") or "").strip()
+        if re.search(r"\bTOC\b", instr, re.IGNORECASE) and r"\c" in instr.lower():
+            return True
+    return False
+
+
+_SUBSCRIPT_DIGIT_MAP = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+_ERO_ROW_TOKEN_RE = re.compile(r"R\s*_?\s*([0-9₀₁₂₃₄₅₆₇₈₉]+)", re.IGNORECASE)
+
+
+def _detect_sequential_ero_hazards_in_omml(doc_root) -> list[str]:
+    """Phát hiện gộp nhiều phép biến đổi sơ cấp dòng phụ thuộc tuần tự (WAW/RAW hazard) trên cùng một mũi tên."""
+    hazards: list[str] = []
+    arrow_containers = ("limUpp", "limLow", "sSup", "sSubSup")
+
+    for om in doc_root.findall(f".//{M}oMath"):
+        for container in om.iter():
+            ctag = _local_tag(container)
+            if ctag not in arrow_containers:
+                continue
+            e_node = container.find(f"{M}e")
+            base_txt = "".join(t.text or "" for t in e_node.findall(f".//{M}t")) if e_node is not None else ""
+            label_nodes = [ch for ch in container if _local_tag(ch) in ("lim", "sup", "sub")]
+            if not label_nodes:
+                continue
+            if not any(ch in base_txt for ch in ("→", "⟶", "\u2192", "\u27f6")):
+                continue
+
+            clauses: list[str] = []
+            for ln in label_nodes:
+                mrs = ln.findall(f".//{M}mr")
+                if mrs:
+                    for mr in mrs:
+                        row_txt = "".join(t.text or "" for t in mr.findall(f".//{M}t")).strip()
+                        if row_txt:
+                            clauses.extend(part.strip() for part in row_txt.split(";") if part.strip())
+                else:
+                    raw_lbl = "".join(t.text or "" for t in ln.findall(f".//{M}t")).strip()
+                    if raw_lbl:
+                        clauses.extend(part.strip() for part in raw_lbl.split(";") if part.strip())
+
+            if len(clauses) < 2:
+                continue
+
+            mutated_rows: set[str] = set()
+            arrow_hazard: str | None = None
+            for clause in clauses:
+                norm_c = clause.translate(_SUBSCRIPT_DIGIT_MAP)
+                if "↔" in norm_c or "\u2194" in norm_c:
+                    swap_rows = set(_ERO_ROW_TOKEN_RE.findall(norm_c))
+                    overlap = swap_rows & mutated_rows
+                    if overlap:
+                        arrow_hazard = (
+                            f"gộp hoán vị '{clause}' phụ thuộc dòng R{sorted(overlap)[0]} vừa biến đổi trên cùng mũi tên ({'; '.join(clauses)})"
+                        )
+                        break
+                    mutated_rows.update(swap_rows)
+                elif "←" in norm_c or "\u2190" in norm_c:
+                    lhs_str, rhs_str = re.split(r"[←\u2190]", norm_c, maxsplit=1)
+                    lhs_rows = set(_ERO_ROW_TOKEN_RE.findall(lhs_str))
+                    rhs_rows = set(_ERO_ROW_TOKEN_RE.findall(rhs_str))
+                    if not lhs_rows:
+                        continue
+                    waw = lhs_rows & mutated_rows
+                    if waw:
+                        arrow_hazard = (
+                            f"gán đè dòng R{sorted(waw)[0]} hai lần trên cùng một mũi tên ({'; '.join(clauses)})"
+                        )
+                        break
+                    external_rhs = rhs_rows - lhs_rows
+                    raw_dep = external_rhs & mutated_rows
+                    if raw_dep:
+                        arrow_hazard = (
+                            f"phép '{clause}' tham chiếu dòng R{sorted(raw_dep)[0]} vừa bị biến đổi trên cùng một mũi tên ({'; '.join(clauses)})"
+                        )
+                        break
+                    mutated_rows.update(lhs_rows)
+
+            if arrow_hazard:
+                hazards.append(f"[sequential_ero_packed] Phát hiện mũi tên khử Gauss gộp tuần tự: {arrow_hazard}.")
+
+    return hazards
+
+
 def _doc_has_omml_r_squared(doc_root) -> bool:
     """Phát hiện R^2 được viết trong công thức OMML (<m:sSup> với cơ số R và số mũ 2)."""
     for ssup in doc_root.findall(f".//{M}sSup"):
@@ -937,16 +1028,26 @@ DEFAULT_ACRONYM_ALLOWLIST = frozenset(
         "PESTEL", "NPV", "IRR", "ESG", "DC", "AC", "CNTT", "CSDL", "NCKH", "STT",
         "AM", "PM", "II", "III", "IV", "VI", "VII", "VIII", "IX", "XI", "XII",
         "DNA", "RNA", "HIV", "AIDS", "IQ", "GHz", "MHz", "MPa", "GPa", "WCAG",
+        "ACID", "JARS", "BCNF",
     }
 )
 
-# Nhận diện định nghĩa viết tắt dạng "... cụm từ đầy đủ (ABBR)" trong câu tiếng Việt/tiếng Anh
+# Nhận diện định nghĩa viết tắt dạng "... cụm từ đầy đủ (ABBR)" hoặc "(ABBR1, ABBR2)" hỗ trợ chữ Đ như BĐSC
 _ACRONYM_DEF_RE = re.compile(
-    r"(?P<before>(?:[^\W\d_][\w\-]*\s+){1,8})\(\s*(?P<abbr>[A-Z][A-Z0-9]{1,5})\s*\)",
+    r"(?P<before>(?:[^\W\d_][\w\-]*\s+){1,8})\(\s*(?P<abbrs>[A-ZĐ][A-ZĐ0-9]{1,6}(?:\s*[,/]\s*[A-ZĐ][A-ZĐ0-9]{1,6})*)\s*\)",
     re.UNICODE,
 )
-_ACRONYM_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])([A-Z]{2,6})(?![A-Za-z0-9_])")
+_ACRONYM_TOKEN_RE = re.compile(r"(?<![A-Za-zÀ-ỹ0-9_])([A-ZĐ]{2,6})(?![A-Za-zÀ-ỹ0-9_])")
 _ABSTRACT_HEADING_RE = re.compile(r"^(?:tóm\s+tắt|abstract)\s*$", re.IGNORECASE)
+_ABBR_GLOSSARY_HEADING_RE = re.compile(
+    r"^(?:danh\s+mục\s+(?:các\s+)?(?:chữ|từ)\s+viết\s+tắt|bảng\s+chữ\s+viết\s+tắt|list\s+of\s+abbreviations(?:\s+and\s+acronyms)?|abbreviations)\s*$",
+    re.IGNORECASE,
+)
+_TOC_MAIN_HEADING_RE = re.compile(r"^(?:mục\s+lục|table\s+of\s+contents)\s*$", re.IGNORECASE)
+_TOF_LOT_HEADING_RE = re.compile(
+    r"^(?:danh\s+mục\s+hình(?:\s+vẽ|\s+ảnh)?|danh\s+mục\s+bảng(?:\s+biểu)?|list\s+of\s+figures|list\s+of\s+tables)\s*$",
+    re.IGNORECASE,
+)
 
 # Cổng 14: Cụm khẳng định tuyệt đối phản khoa học hoặc số liệu khảo sát bịa thiếu nguồn
 _EMPIRICAL_CLAIM_GENRES = frozenset(
@@ -981,54 +1082,128 @@ def _local_tag(el) -> str:
     return tag.split("}", 1)[1] if "}" in tag else tag
 
 
+def _para_text_with_tabs(p_el) -> str:
+    """Trích văn bản đoạn giữ nguyên ký tự Tab (<w:tab/> -> '\\t') để nhận diện dòng Danh mục viết tắt."""
+    parts: list[str] = []
+    for node in p_el.iter():
+        lt = _local_tag(node)
+        if lt == "t" and node.text:
+            parts.append(node.text)
+        elif lt == "tab":
+            parts.append("\t")
+    return "".join(parts)
+
+
+_ALWAYS_EXPAND_BODY_ACRONYMS = frozenset({"SST", "BĐSC", "KCL", "KVL", "HTTT", "PTDL", "ĐSTT", "PPLT", "MMT"})
+
+
+def _is_all_caps_banner_line(text: str) -> bool:
+    """Phát hiện dòng bìa/tiêu đề viết IN HOA toàn bộ (ví dụ 'TRƯỜNG ĐẠI HỌC ABC', 'DANH MỤC HÌNH VẼ')."""
+    letters = [ch for ch in text if ch.isalpha()]
+    if len(letters) < 4:
+        return False
+    upper_cnt = sum(1 for ch in letters if ch.isupper())
+    return (upper_cnt / len(letters)) >= 0.72
+
+
 def _check_acronym_discipline(body_children, style_name_map: dict[str, str]) -> list[str]:
-    """Cổng 13: Kiểm tra kỷ luật định nghĩa chữ viết tắt song ngữ (tránh tái định nghĩa nhiều lần / dùng trước định nghĩa)."""
+    """Cổng 13: Kiểm tra kỷ luật chữ viết tắt song ngữ (lặp định nghĩa, dùng trước/không định nghĩa, và khai báo thừa ở Danh mục)."""
     findings: list[str] = []
     scope = "body"
     in_refs = False
+    in_glossary = False
+    after_glossary = False
     toc_stack: list[dict] = []
     seen_defs: dict[tuple[str, str], list[int]] = {}
     first_use_before_def: dict[tuple[str, str], int] = {}
+    glossary_declared: dict[str, int] = {}
+    post_glossary_body_tokens: set[str] = set()
 
-    for idx, child in enumerate(body_children, start=1):
-        if _local_tag(child) != "p":
+    para_counter = 0
+    for child in body_children:
+        ctag = _local_tag(child)
+        if ctag == "tbl":
+            if in_glossary:
+                for tr in child.findall(f"{W}tr"):
+                    tcs = tr.findall(f"{W}tc")
+                    if len(tcs) >= 2:
+                        col0 = "".join(_para_text(cp) for cp in tcs[0].findall(f".//{W}p")).strip()
+                        if re.fullmatch(r"[A-ZĐ][A-ZĐ0-9]{1,7}", col0) and col0.upper() not in ("STT", "VIẾT TẮT"):
+                            glossary_declared.setdefault(col0, max(1, para_counter))
+            elif after_glossary and not in_refs:
+                for cell_p in child.findall(f".//{W}p"):
+                    cell_txt = _para_all_text_with_math(cell_p)
+                    for tm in _ACRONYM_TOKEN_RE.finditer(cell_txt):
+                        post_glossary_body_tokens.add(tm.group(1))
             continue
+
+        if ctag != "p":
+            continue
+        para_counter += 1
+        idx = para_counter
         in_toc = _advance_toc_field_stack(child, toc_stack)
         p_style = _para_style(child)
         txt = _para_text(child).strip()
+        txt_tabs = _para_text_with_tabs(child).strip()
         if not txt or _is_toc_or_tof_paragraph(child, in_toc, style_name_map):
-            continue
-        if CAPTION_PREFIX_RE.match(txt) or p_style.lower() == "caption":
             continue
 
         if REF_HEADING_RE.match(txt):
             in_refs = True
+            in_glossary = False
             continue
         if in_refs:
+            continue
+
+        if _ABBR_GLOSSARY_HEADING_RE.match(txt):
+            in_glossary = True
+            continue
+
+        is_h = bool(HEADING_STYLE_RE.match(p_style))
+        if in_glossary:
+            if is_h or re.match(r"^(?:chương|phần|chapter|section)\s+\d", txt, re.IGNORECASE):
+                in_glossary = False
+                after_glossary = True
+            else:
+                m_gl = re.match(r"^([A-ZĐ][A-ZĐ0-9]{1,7})(?:\t+|\s{2,}|\s+[-–—:]\s+)\S", txt_tabs)
+                if m_gl:
+                    glossary_declared.setdefault(m_gl.group(1), idx)
+                continue
+
+        if after_glossary:
+            all_p_txt = _para_all_text_with_math(child)
+            for tm in _ACRONYM_TOKEN_RE.finditer(all_p_txt):
+                post_glossary_body_tokens.add(tm.group(1))
+
+        if CAPTION_PREFIX_RE.match(txt) or p_style.lower() == "caption":
             continue
         if _ABSTRACT_HEADING_RE.match(txt):
             scope = "abstract"
             continue
-        if HEADING_STYLE_RE.match(p_style):
+        if is_h:
             if scope == "abstract" and not _ABSTRACT_HEADING_RE.match(txt):
                 scope = "body"
+            continue
+        if _is_all_caps_banner_line(txt):
             continue
 
         # Dùng _para_prose_text để chỉ đọc văn xuôi ngoài code monospace và ngoài công thức OMML
         prose_only = _para_prose_text(child).strip()
-        if not prose_only:
+        if not prose_only or _is_all_caps_banner_line(prose_only):
             continue
 
         def_spans: list[tuple[int, int, str]] = []
         for m in _ACRONYM_DEF_RE.finditer(prose_only):
-            abbr = m.group("abbr")
-            if abbr in DEFAULT_ACRONYM_ALLOWLIST:
-                continue
-            key = (scope, abbr)
-            seen_defs.setdefault(key, []).append(idx)
-            def_spans.append((m.start("abbr"), m.end("abbr"), abbr))
+            raw_group = m.group("abbrs")
+            g_start, g_end = m.start("abbrs"), m.end("abbrs")
+            for abbr in [part.strip() for part in re.split(r"[,/]", raw_group) if part.strip()]:
+                if abbr in DEFAULT_ACRONYM_ALLOWLIST:
+                    continue
+                key = (scope, abbr)
+                seen_defs.setdefault(key, []).append(idx)
+                def_spans.append((g_start, g_end, abbr))
 
-        # Quét việc dùng chữ viết tắt trần trong đoạn để phát hiện `defined_after_use`
+        # Quét việc dùng chữ viết tắt trần trong đoạn để phát hiện `defined_after_use` và `undefined_in_body`
         for tm in _ACRONYM_TOKEN_RE.finditer(prose_only):
             tok = tm.group(1)
             if tok in DEFAULT_ACRONYM_ALLOWLIST:
@@ -1050,6 +1225,24 @@ def _check_acronym_discipline(body_children, style_name_map: dict[str, str]) -> 
                 f"[defined_after_use] Chữ viết tắt '{abbr}' được dùng trước tại đoạn {first_use_before_def[(sc, abbr)]} "
                 f"nhưng tới đoạn {def_lines[0]} mới định nghĩa trong phạm vi '{sc}'."
             )
+
+    # Báo chữ viết tắt dùng trong văn xuôi nhưng chưa bao giờ giải nghĩa (ưu tiên từ có trong Danh mục viết tắt, chứa chữ Đ hoặc nhóm viết tắt chuyên môn)
+    for (sc, abbr), first_idx in sorted(first_use_before_def.items()):
+        if (sc, abbr) not in seen_defs:
+            if abbr in glossary_declared or "Đ" in abbr or abbr in _ALWAYS_EXPAND_BODY_ACRONYMS:
+                findings.append(
+                    f"[undefined_in_body] Chữ viết tắt '{abbr}' xuất hiện tại đoạn #{first_idx} (phạm vi '{sc}') "
+                    "nhưng chưa được giải nghĩa cụm từ đầy đủ ở lần đầu sử dụng."
+                )
+
+    # Báo các chữ viết tắt khai báo trong Danh mục chữ viết tắt nhưng không hề dùng trong phần thân bài
+    if glossary_declared and after_glossary:
+        for abbr, decl_idx in sorted(glossary_declared.items()):
+            if abbr not in post_glossary_body_tokens:
+                findings.append(
+                    f"[unused_glossary_acronym] Chữ viết tắt '{abbr}' khai báo tại Danh mục viết tắt (đoạn #{decl_idx}) "
+                    "nhưng xuất hiện 0 lần trong phần thân bài."
+                )
 
     return findings
 
@@ -1111,6 +1304,9 @@ def _check_omml_and_visual_hygiene(zin: zipfile.ZipFile, doc_root) -> list[str]:
                     )
         except Exception as exc:
             findings.append(f"[visual_corrupt_image] Không đọc được tệp ảnh nhúng {name}: {exc}")
+
+    # 15c. Phát hiện gộp nhiều phép biến đổi sơ cấp dòng phụ thuộc tuần tự trên cùng một mũi tên khử Gauss
+    findings.extend(_detect_sequential_ero_hazards_in_omml(doc_root))
 
     return findings
 
@@ -1453,12 +1649,11 @@ def check_docx(
                 issues["citation_bijection"].append(
                     f"Danh mục Tài liệu tham khảo IEEE bị bỏ sót số thứ tự: {[f'[{n}]' for n in skipped]}."
                 )
-            if ieee_cited:
-                uncited = sorted(ieee_refs - ieee_cited)
-                if uncited:
-                    issues["citation_bijection"].append(
-                        f"Mục Tài liệu tham khảo IEEE không được trích dẫn trong thân bài: {[f'[{n}]' for n in uncited]}."
-                    )
+            uncited = sorted(ieee_refs - ieee_cited)
+            if uncited:
+                issues["citation_bijection"].append(
+                    f"Mục Tài liệu tham khảo IEEE không được trích dẫn trong thân bài: {[f'[{n}]' for n in uncited]}."
+                )
 
         apa_cited = _extract_apa_citations(full_body_prose)
         for author_raw, year in apa_cited:
@@ -1466,6 +1661,29 @@ def check_docx(
                 issues["citation_bijection"].append(
                     f"Trích dẫn APA ({author_raw}, {year}) không khớp mục nào trong Tài liệu tham khảo."
                 )
+
+        # Kiểm tra chiều ngược song ánh APA: mọi mục tham khảo APA có năm xuất bản phải được trích dẫn ít nhất 1 lần
+        apa_ref_entries = [
+            entry for entry in ref_entries
+            if not IEEE_REF_ENTRY_RE.match(entry) and re.search(r"\((?:19|20)\d{2}[a-z]?\)", entry)
+        ]
+        for ref_entry in apa_ref_entries:
+            if not any(_apa_author_matches_ref(a_raw, yr, [ref_entry]) for a_raw, yr in apa_cited):
+                issues["citation_bijection"].append(
+                    f"[orphan_reference] Mục Tài liệu tham khảo không được trích dẫn trong thân bài: {ref_entry[:85]!r}"
+                )
+
+        # Kiểm tra Mục lục / Danh mục Hình Bảng gõ tĩnh không có trường động TOC (bất kể --genre)
+        has_toc_heading = any(_TOC_MAIN_HEADING_RE.match(h.strip()) for h in candidate_headings)
+        if has_toc_heading and not _doc_has_toc_field(doc_root):
+            issues["static_captions"].append(
+                "[static_toc] Tài liệu có mục 'MỤC LỤC / TABLE OF CONTENTS' nhưng không dùng trường động Word TOC."
+            )
+        has_tof_heading = any(_TOF_LOT_HEADING_RE.match(h.strip()) for h in candidate_headings)
+        if has_tof_heading and not _doc_has_tof_field(doc_root):
+            issues["static_captions"].append(
+                "[static_tof] Tài liệu có 'DANH MỤC HÌNH VẼ / BẢNG BIỂU' nhưng không dùng trường động TOC \\c."
+            )
 
         # 12. Cổng luật bắt buộc theo thể loại (genre_mandatory_gate)
         if genre:
@@ -1577,11 +1795,24 @@ def check_docx(
     return issues
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Kiểm tra chất lượng tệp .docx (15 nhóm: font eastAsia, em/en-dash, sáo ngữ AI, heading, caption động & vị trí, tblHeader, đoạn trống, placeholder, song ánh trích dẫn, heading mồ côi/toán tử thô, luật thể loại, kỷ luật viết tắt, bậc khẳng định & vệ sinh OMML/ảnh)."
     )
-    parser.add_argument("docx_files", nargs="+", help="Một hoặc nhiều tệp .docx cần kiểm tra.")
+    parser.add_argument("docx_files", nargs="*", help="Một hoặc nhiều tệp .docx cần kiểm tra.")
+    parser.add_argument(
+        "--docx",
+        "--target",
+        dest="docx_opt",
+        action="append",
+        default=[],
+        help="Alias tùy chọn cho đường dẫn tệp .docx cần kiểm tra (tương thích với export_pdf.py / integrity/cli.py).",
+    )
+    parser.add_argument(
+        "--json-out",
+        default=None,
+        help="Đường dẫn tệp .json lưu kết quả kiểm định có cấu trúc (tùy chọn).",
+    )
     parser.add_argument(
         "--style-de-ai",
         default=None,
@@ -1607,13 +1838,18 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Thoát với mã lỗi 1 nếu phát hiện bất kỳ vấn đề nào.",
     )
-    return parser.parse_args()
+    args = parser.parse_args(argv)
+    combined = list(args.docx_files or []) + list(args.docx_opt or [])
+    if not combined:
+        parser.error("Vui lòng truyền ít nhất một tệp .docx (đối số vị trí hoặc --docx / --target).")
+    args.docx_files = combined
+    return args
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    args = parse_args()
+    args = parse_args(argv)
 
     default_style = pathlib.Path(__file__).resolve().parent.parent / "references" / "style_de_ai.md"
     style_path = pathlib.Path(args.style_de_ai).resolve() if args.style_de_ai else default_style
@@ -1621,6 +1857,7 @@ def main() -> None:
     rules_path = pathlib.Path(args.rules).resolve() if args.rules else None
 
     total_issues_all = 0
+    json_reports: list[dict[str, object]] = []
     for raw_path in args.docx_files:
         p = pathlib.Path(raw_path).resolve()
         result = check_docx(
@@ -1632,6 +1869,16 @@ def main() -> None:
         )
         total = sum(len(v) for v in result.values())
         total_issues_all += total
+        json_reports.append(
+            {
+                "file": str(p),
+                "file_name": p.name,
+                "genre": args.genre,
+                "total_issues": total,
+                "passed": total == 0,
+                "issues": result,
+            }
+        )
 
         genre_tag = f", genre={args.genre}" if args.genre else ""
         print(f"\n=== CHECK DOCX: {p.name} (cliches_loaded={len(cliches)}{genre_tag}) ===")
@@ -1643,6 +1890,13 @@ def main() -> None:
             if len(items) > 10:
                 print(f"      ... (+{len(items) - 10} mục khác)")
         print(f"  SUMMARY: {'CLEAN (0 issues)' if total == 0 else f'{total} issue(s) detected'}")
+
+    if args.json_out:
+        import json as _json
+        out_p = pathlib.Path(args.json_out).resolve()
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        payload = json_reports[0] if len(json_reports) == 1 else {"files": json_reports, "total_issues": total_issues_all}
+        out_p.write_text(_json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     if args.strict and total_issues_all > 0:
         sys.exit(1)

@@ -1,0 +1,48 @@
+name: Thesis CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12", "3.14"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install python-docx lxml numpy matplotlib Pillow PyMuPDF
+
+      - name: Smoke-test CLI --help on all scripts
+        run: |
+          python skills/academic-docx/scripts/check_docx.py --help
+          python skills/academic-docx/scripts/inspect_docx.py --help
+          python skills/academic-docx/scripts/export_pdf.py --help
+          python skills/academic-docx/scripts/audit_pdfs.py --help
+          python skills/academic-docx/scripts/source_catalog.py --help
+          python skills/academic-docx/scripts/style_calibration.py --help
+          python skills/academic-docx/scripts/templates_gallery.py --help
+          python skills/academic-docx/scripts/intake_confidence.py --help
+          python skills/academic-docx/scripts/integrity/cli.py --help
+          python skills/academic-docx/scripts/eval_lab/cli.py --help
+
+      - name: Run full unittest suite from repository root
+        env:
+          PYTHONPATH: skills/academic-docx/scripts
+        run: |
+          python -m unittest discover -s skills/academic-docx/scripts/tests -t skills/academic-docx/scripts -v

@@ -1,7 +1,7 @@
 {
   "name": "thesis",
   "displayName": "Thesis",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Trợ lý học thuật tiếng Việt toàn diện gồm 3 kỹ năng phối hợp: soạn thảo và xuất Word/PDF chuẩn 13 loại tài liệu (học giọng văn tác giả, công thức OMML bền vững dấu trừ toán học, hình học 2D/3D, hồi quy kiểm định chéo, kiểm định 15 cổng), hội đồng phản biện đa góc nhìn kèm kiểm toán 7 lỗi nghiên cứu AI, và bộ kiểm tra đạo văn 7 tầng kèm quét văn AI/văn dịch tiếng Việt.",
   "logo": "assets/logo.svg",
   "author": "tanbaycu",
